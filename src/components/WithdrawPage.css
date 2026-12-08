@@ -1,0 +1,301 @@
+.withdraw-page {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 4px 2px 24px;
+  animation: withdrawFadeUp 200ms ease-out;
+}
+
+@keyframes withdrawFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.withdraw-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.withdraw-back-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.withdraw-back-btn:active {
+  transform: scale(0.95);
+  filter: brightness(1.1);
+}
+
+.withdraw-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: center;
+}
+
+.withdraw-header-spacer {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+
+.withdraw-balance-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px 16px;
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.withdraw-method-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border-radius: 12px;
+  height: 44px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+}
+
+.withdraw-method-logo {
+  max-height: 100%;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.withdraw-balance-label {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.withdraw-balance-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.withdraw-balance-diamond {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.withdraw-balance-value {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.withdraw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.withdraw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.withdraw-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.withdraw-input,
+.withdraw-input-box {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  outline: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease;
+}
+
+.withdraw-input {
+  padding: 15px 16px;
+  font-size: 16px;
+}
+
+.withdraw-input::placeholder,
+.withdraw-amount-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+
+.withdraw-input:focus,
+.withdraw-input:focus-visible,
+.withdraw-input-box:focus-within {
+  outline: none;
+  box-shadow: none;
+  background: var(--primary-soft);
+}
+
+.withdraw-input-box {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 16px;
+}
+
+.withdraw-amount-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 15px 8px 15px 0;
+  color: var(--text);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.withdraw-amount-input:focus,
+.withdraw-amount-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.withdraw-max-btn {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  color: var(--primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.withdraw-max-btn:active {
+  opacity: 0.7;
+}
+
+.withdraw-live-rupees {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.withdraw-error {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--error);
+}
+
+.withdraw-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.withdraw-note-tiny {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.withdraw-note-muted {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.withdraw-submit-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 15px 20px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.withdraw-success-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.withdraw-success-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  border: 1px solid var(--border);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.withdraw-success-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.withdraw-success-amount {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.withdraw-success-text {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  max-width: 320px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .withdraw-page,
+  .withdraw-back-btn,
+  .withdraw-input,
+  .withdraw-input-box {
+    animation: none !important;
+    transition: none !important;
+  }
+}

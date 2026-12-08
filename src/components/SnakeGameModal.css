@@ -1,0 +1,455 @@
+.snake-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 1200;
+  background: var(--bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  animation: snakeFadeIn 200ms ease-out forwards;
+}
+
+@keyframes snakeFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.snake-header {
+  flex: 0 0 auto;
+  height: 52px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.snake-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.snake-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.snake-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(39, 133, 255, 0.36);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.snake-switch-btn:active {
+  transform: scale(0.95);
+}
+
+.snake-cam-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.snake-cam-status-pill--active {
+  border-color: rgba(39, 133, 255, 0.45);
+  color: var(--text);
+}
+
+.snake-cam-status-pill--live {
+  border-color: rgba(53, 182, 255, 0.7);
+  background: var(--primary-soft);
+  color: var(--secondary);
+}
+
+.snake-cam-status-pill--error {
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.snake-cam-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.snake-close-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.snake-close-btn:active {
+  transform: scale(0.94);
+}
+
+/* Mode selection screen */
+.snake-mode-selector {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 16px 18px 28px;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+  gap: 18px;
+}
+
+.snake-mode-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.snake-mode-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.snake-mode-grid {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.snake-mode-card {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #162139 0%, var(--card) 100%);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.snake-mode-card:hover,
+.snake-mode-card:focus-visible {
+  border-color: var(--primary);
+  box-shadow: 0 6px 20px rgba(39, 133, 255, 0.18);
+  outline: none;
+}
+
+.snake-mode-card:active {
+  transform: scale(0.985);
+}
+
+.snake-mode-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: rgba(39, 133, 255, 0.16);
+  border: 1px solid rgba(53, 182, 255, 0.45);
+  color: var(--secondary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  line-height: 1.3;
+}
+
+.snake-mode-icon-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  border: 1px solid rgba(39, 133, 255, 0.32);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.snake-mode-card-title {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.snake-mode-card-desc {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* Shared Board */
+.snake-game-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.snake-board-wrap {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.snake-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+
+.snake-state-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 11, 20, 0.86);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.snake-state-overlay--static {
+  cursor: default;
+}
+
+.snake-state-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.snake-state-sub {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  max-width: 280px;
+}
+
+.snake-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* Hand Gesture Camera Panel */
+.snake-camera-panel {
+  flex: 0 0 auto;
+  margin: 2px 12px 12px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  max-width: 520px;
+  width: calc(100% - 24px);
+  align-self: center;
+}
+
+.snake-camera-preview-box {
+  position: relative;
+  width: 148px;
+  height: 112px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #070b15;
+  border: 1px solid rgba(39, 133, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.snake-camera-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.snake-camera-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.snake-camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  background: rgba(8, 11, 20, 0.86);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.snake-camera-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.snake-camera-meta-title {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.snake-camera-meta-desc {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.snake-camera-meta-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.snake-privacy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.snake-cam-action-btn {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(53, 182, 255, 0.35);
+}
+
+.snake-cam-action-btn:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 390px) {
+  .snake-camera-panel {
+    margin: 2px 10px 10px;
+    padding: 8px;
+    gap: 9px;
+    width: calc(100% - 20px);
+  }
+
+  .snake-camera-preview-box {
+    width: 120px;
+    height: 92px;
+  }
+
+  .snake-camera-meta-title {
+    font-size: 12.5px;
+  }
+
+  .snake-camera-meta-desc {
+    font-size: 11px;
+  }
+}
+
+@media (max-height: 680px) {
+  .snake-header {
+    height: 46px;
+  }
+
+  .snake-camera-panel {
+    padding: 8px;
+    margin-bottom: 8px;
+  }
+
+  .snake-camera-preview-box {
+    width: 116px;
+    height: 88px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snake-fullscreen,
+  .snake-mode-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
