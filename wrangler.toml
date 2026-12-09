@@ -5,6 +5,5 @@ compatibility_date = "2025-04-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "miniapp-db"
+database_id = "600d02de-9472-4387-8eff-8bdbdb6f4b67"
 migrations_dir = "database/migrations"
-# Note: Add your database_id from Cloudflare Dashboard -> Workers & Pages -> D1,
-# AND/OR bind "DB" -> "miniapp-db" in Pages -> Settings -> Bindings.
