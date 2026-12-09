@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRewards } from '../context/RewardContext.jsx';
+import { apiSpinClaim } from '../services/api.js';
 
 export const SPIN_STORAGE_KEY = 'rp_spin';
 export const FREE_SPIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 export const PAID_SPIN_COST = 25;
 
 // 8 segments arranged so 50 and 100 are not adjacent; weights total exactly 100%
-// 5 = 35% (17.5 + 17.5), 10 = 30% (15 + 15), 15 = 20%, 25 = 9%, 50 = 5%, 100 = 1%
 export const SPIN_SEGMENTS = [
   { amount: 5, weight: 17.5 },
   { amount: 50, weight: 5 },
@@ -18,28 +18,6 @@ export const SPIN_SEGMENTS = [
   { amount: 5, weight: 17.5 },
 ];
 
-export function pickWeightedSegmentIndex(segments = SPIN_SEGMENTS) {
-  const scale = 10;
-  const totalScaledWeight = segments.reduce(
-    (sum, seg) => sum + Math.round(seg.weight * scale),
-    0
-  );
-  const maxUnbiased = Math.floor(0x100000000 / totalScaledWeight) * totalScaledWeight;
-  const buf = new Uint32Array(1);
-  let rand;
-  do {
-    crypto.getRandomValues(buf);
-    rand = buf[0];
-  } while (rand >= maxUnbiased);
-
-  let roll = rand % totalScaledWeight;
-  for (let i = 0; i < segments.length; i++) {
-    roll -= Math.round(segments[i].weight * scale);
-    if (roll < 0) return i;
-  }
-  return 0;
-}
-
 export function formatSpinCountdown(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
@@ -48,39 +26,12 @@ export function formatSpinCountdown(ms) {
   return `${h}:${m}:${s}`;
 }
 
-function readSpinStorage() {
-  try {
-    const raw = localStorage.getItem(SPIN_STORAGE_KEY);
-    if (raw === null) {
-      return { ok: true, data: { lastFreeSpinAt: null, totalSpins: 0 } };
-    }
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, data: { lastFreeSpinAt: null, totalSpins: 0 } };
-    }
-    const lastFreeSpinAt =
-      Number.isFinite(parsed.lastFreeSpinAt) && parsed.lastFreeSpinAt > 0
-        ? parsed.lastFreeSpinAt
-        : null;
-    const totalSpins =
-      Number.isInteger(parsed.totalSpins) && parsed.totalSpins >= 0 ? parsed.totalSpins : 0;
-    return { ok: true, data: { lastFreeSpinAt, totalSpins } };
-  } catch {
-    return { ok: false, data: { lastFreeSpinAt: null, totalSpins: 0 } };
-  }
-}
-
-function writeSpinStorage(data) {
-  try {
-    localStorage.setItem(SPIN_STORAGE_KEY, JSON.stringify(data));
-  } catch {
-    // Ignore storage write errors without crashing
-  }
-}
-
 export function useSpinWheel(open) {
-  const { balance, executeSpinReward } = useRewards();
-  const [spinData, setSpinData] = useState(() => readSpinStorage().data);
+  const { balance, state, authStatus, syncServerBalance } = useRewards();
+  const [spinData, setSpinData] = useState(() => ({
+    lastFreeSpinAt: state.spin?.lastFreeSpinAt ?? null,
+    totalSpins: state.spin?.totalSpins ?? 0,
+  }));
   const [now, setNow] = useState(() => Date.now());
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
@@ -92,35 +43,30 @@ export function useSpinWheel(open) {
   const pendingPrizeRef = useRef(null);
   const rotationRef = useRef(0);
 
-  const syncFromStorage = useCallback(() => {
-    setNow(Date.now());
-    const stored = readSpinStorage();
-    if (stored.ok) {
-      setSpinData(stored.data);
-    }
-  }, []);
+  // Sync cooldown whenever backend user bootstrap/spin updates
+  useEffect(() => {
+    setSpinData({
+      lastFreeSpinAt: state.spin?.lastFreeSpinAt ?? null,
+      totalSpins: state.spin?.totalSpins ?? 0,
+    });
+  }, [state.spin?.lastFreeSpinAt, state.spin?.totalSpins]);
 
   useEffect(() => {
     if (!open) return undefined;
 
+    const refreshClock = () => setNow(Date.now());
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') syncFromStorage();
-    };
-    const onFocus = () => syncFromStorage();
-    const onStorage = (e) => {
-      if (e.key === SPIN_STORAGE_KEY) syncFromStorage();
+      if (document.visibilityState === 'visible') refreshClock();
     };
 
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refreshClock);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refreshClock);
     };
-  }, [open, syncFromStorage]);
+  }, [open]);
 
   const remainingMs = spinData.lastFreeSpinAt
     ? Math.max(0, spinData.lastFreeSpinAt + FREE_SPIN_COOLDOWN_MS - now)
@@ -146,20 +92,18 @@ export function useSpinWheel(open) {
     }
   }, []);
 
-  const triggerSpin = useCallback(() => {
+  const triggerSpin = useCallback(async () => {
     if (isSpinningRef.current) return;
     setErrorMsg('');
 
-    const stored = readSpinStorage();
-    if (!stored.ok) {
-      setErrorMsg('Unable to read spin data.');
+    if (authStatus !== 'authenticated') {
+      setErrorMsg('Open inside Telegram to spin and earn rewards.');
       return;
     }
 
     const currentNow = Date.now();
     setNow(currentNow);
-
-    const lastFree = stored.data.lastFreeSpinAt;
+    const lastFree = spinData.lastFreeSpinAt;
     const freeReady = !lastFree || currentNow - lastFree >= FREE_SPIN_COOLDOWN_MS;
     if (!freeReady && balance < PAID_SPIN_COST) {
       setErrorMsg('Not enough diamonds');
@@ -171,36 +115,28 @@ export function useSpinWheel(open) {
     setActiveSpinType(freeReady ? 'free' : 'paid');
     setSpinResult(null);
 
-    const winningIndex = pickWeightedSegmentIndex(SPIN_SEGMENTS);
-    const winningPrize = SPIN_SEGMENTS[winningIndex].amount;
+    const idempotencyKey = `spin_${currentNow}_${Math.random().toString(36).slice(2, 10)}`;
 
-    const updatedSpinData = {
-      lastFreeSpinAt: freeReady ? currentNow : lastFree,
-      totalSpins: stored.data.totalSpins + 1,
-    };
-
-    // Persist spin timestamp first before crediting
-    writeSpinStorage(updatedSpinData);
-
-    const rewardRes = executeSpinReward({
-      isPaid: !freeReady,
-      cost: freeReady ? 0 : PAID_SPIN_COST,
-      prize: winningPrize,
-    });
-
-    if (!rewardRes || !rewardRes.success) {
-      // Roll back lastFreeSpinAt only if reward execution failed (e.g. insufficient balance across tabs)
-      writeSpinStorage(stored.data);
-      setSpinData(stored.data);
+    let res;
+    try {
+      res = await apiSpinClaim(idempotencyKey, freeReady ? 'free' : 'paid');
+    } catch (err) {
       isSpinningRef.current = false;
       setIsSpinning(false);
-      if (rewardRes?.reason === 'insufficient') {
-        setErrorMsg('Not enough diamonds');
-      }
+      setActiveSpinType(null);
+      setErrorMsg(err?.message || 'Spin failed. Please try again.');
       return;
     }
 
-    setSpinData(updatedSpinData);
+    const winningIndex = Number(res.winningIndex);
+    const winningPrize = Number(res.prize);
+
+    const updatedSpin = res.spin || {
+      lastFreeSpinAt: freeReady ? currentNow : lastFree,
+      totalSpins: spinData.totalSpins + 1,
+    };
+    setSpinData(updatedSpin);
+    syncServerBalance(res.balance, { spinState: updatedSpin, refreshHistory: true });
     pendingPrizeRef.current = winningPrize;
 
     const sliceAngle = 360 / SPIN_SEGMENTS.length;
@@ -219,7 +155,7 @@ export function useSpinWheel(open) {
     if (reducedMotion) {
       finishSpinAnimation();
     }
-  }, [balance, executeSpinReward, finishSpinAnimation]);
+  }, [authStatus, balance, finishSpinAnimation, spinData.lastFreeSpinAt, spinData.totalSpins, syncServerBalance]);
 
   const resetResult = useCallback(() => {
     setSpinResult(null);

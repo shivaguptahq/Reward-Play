@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { useMining } from '../context/MiningContext.jsx';
 import diamondImg from '../images/diamond-logo-2-Photoroom.png';
+import giftBoxImg from '../images/gift-box.png';
+import referEarnImg from '../images/refer-earn.png';
 import { Settings, Bell, Pickaxe, History, Play } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import RollingNumber from '../components/common/RollingNumber.jsx';
@@ -29,7 +31,7 @@ function formatMiningTime(totalSeconds) {
 }
 
 export default function Home() {
-  const { balance, state } = useRewards();
+  const { balance, state, authStatus, authError, bootstrapAuth } = useRewards();
   const {
     sessionId,
     startTime,
@@ -58,10 +60,11 @@ export default function Home() {
   const [spinOpen, setSpinOpen] = useState(false);
 
   const checkInSummary = getCheckInSummary(state.checkIn);
+  const isCheckInClaimed = checkInSummary.allClaimed || checkInSummary.alreadyClaimedToday;
 
-  const doUpgrade = () => {
-    const r = upgradeMining();
-    if (r.success) setUpgradeOpen(false);
+  const doUpgrade = async () => {
+    const r = await upgradeMining();
+    if (r && r.success) setUpgradeOpen(false);
   };
 
   const rate = effectiveRatePer4h.toFixed(2);
@@ -82,6 +85,32 @@ export default function Home() {
         )}
       </div>
 
+      {(authStatus === 'expired' || authStatus === 'error') && authError && (
+        <div
+          className="card mb"
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '10px 12px',
+            borderColor: 'rgba(239, 68, 68, 0.45)',
+            background: 'rgba(239, 68, 68, 0.1)',
+          }}
+        >
+          <span style={{ fontSize: 12, color: '#fca5a5' }}>{authError}</span>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: '6px 10px', fontSize: 12, color: '#fff' }}
+            onClick={bootstrapAuth}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Diamond Balance Card */}
       <div className="card mb" style={{ background: 'linear-gradient(135deg,#0866E9,#2788FF)', color: '#fff', position: 'relative', overflow: 'hidden' }}>
         <div style={{ fontWeight: 600, fontSize: 14 }}>Your Diamond Balance</div>
@@ -95,7 +124,7 @@ export default function Home() {
       </div>
 
       {/* Feature Cards */}
-      <style>{`@media (max-width: 359px) { .home-checkin-row { gap: 4px !important; } .home-checkin-diamond { width: 27px !important; height: 27px !important; } .home-checkin-amount { font-size: 26px !important; } }`}</style>
+      <style>{`@media (max-width: 359px) { .home-checkin-gift { height: 36px !important; } }`}</style>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 13, marginBottom: 21 }}>
         <div
           className="card"
@@ -111,27 +140,48 @@ export default function Home() {
           }}
           onClick={() => setCheckInOpen(true)}
         >
-          <div className="home-checkin-row" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-            <img
-              src={diamondImg}
-              alt="diamond"
-              className="home-checkin-diamond"
-              style={{ width: 36, height: 36, objectFit: 'contain', flexShrink: 0 }}
-            />
-            <span
-              className="home-checkin-amount"
-              style={{ fontSize: 36, fontWeight: 800, lineHeight: 1, letterSpacing: '-0.05em' }}
-            >
-              {checkInSummary.displayReward}
-            </span>
-          </div>
-          {checkInSummary.allClaimed || checkInSummary.alreadyClaimedToday ? (
+          <img
+            src={giftBoxImg}
+            alt="Daily Check-in Gift"
+            className="home-checkin-gift"
+            style={{
+              height: 42,
+              width: 'auto',
+              maxWidth: '78%',
+              objectFit: 'contain',
+              flexShrink: 0,
+              opacity: isCheckInClaimed ? 0.55 : 1,
+              filter: isCheckInClaimed ? 'grayscale(0.3)' : 'none',
+            }}
+          />
+          {isCheckInClaimed ? (
             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>Claimed</span>
           ) : (
             <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)' }}>Claim Now</span>
           )}
         </div>
-        <div className="card" />
+        <div
+          className="card"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 6,
+          }}
+        >
+          <img
+            src={referEarnImg}
+            alt="Refer a friend"
+            style={{
+              maxWidth: '100%',
+              maxHeight: 58,
+              width: 'auto',
+              height: 'auto',
+              objectFit: 'contain',
+              display: 'block',
+            }}
+          />
+        </div>
         <div
           className="card"
           role="button"

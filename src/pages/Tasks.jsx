@@ -12,6 +12,7 @@ export default function Tasks() {
     sortedTasks,
     chest,
     isWatchingAd,
+    adError,
     startLinkTask,
     verifyLinkTask,
     watchAdTask,
@@ -281,6 +282,13 @@ export default function Tasks() {
                   <div className="tasks-link-status" role="status" aria-live="polite">
                     Keep the opened destination link active for {task.waitSeconds} seconds (
                     {vm.remainingSeconds}s remaining).
+                  </div>
+                )}
+
+                {task.type === 'ad' && adError && (
+                  <div className="tasks-link-error" role="status" aria-live="polite">
+                    <div className="tasks-link-error-title">Rewarded Ads Notice</div>
+                    <div className="tasks-link-error-text">{adError}</div>
                   </div>
                 )}
 

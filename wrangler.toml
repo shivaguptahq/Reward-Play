@@ -1,0 +1,10 @@
+name = "reward-play"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-04-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "miniapp-db"
+migrations_dir = "database/migrations"
+# Note: Add your database_id from Cloudflare Dashboard -> Workers & Pages -> D1,
+# AND/OR bind "DB" -> "miniapp-db" in Pages -> Settings -> Bindings.

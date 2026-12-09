@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { RewardProvider } from './context/RewardContext.jsx';
 import { MiningProvider } from './context/MiningContext.jsx';
@@ -14,6 +15,8 @@ import MiningUpgrade from './pages/MiningUpgrade.jsx';
 import WithdrawUpi from './pages/WithdrawUpi.jsx';
 import WithdrawPlayStore from './pages/WithdrawPlayStore.jsx';
 import WithdrawPayPal from './pages/WithdrawPayPal.jsx';
+
+const AdminDashboard = lazy(() => import('./admin/AdminDashboard.jsx'));
 
 export default function App() {
   return (
@@ -35,6 +38,14 @@ export default function App() {
                 <Route path="/mining-upgrade" element={<MiningUpgrade />} />
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route
+                  path="/admin"
+                  element={
+                    <Suspense fallback={<div className="card">Loading Admin...</div>}>
+                      <AdminDashboard />
+                    </Suspense>
+                  }
+                />
               </Routes>
             </main>
             <BottomNav />

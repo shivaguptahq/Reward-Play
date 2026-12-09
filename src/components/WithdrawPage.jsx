@@ -92,7 +92,7 @@ export default function WithdrawPage({
     setSubmitError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitAttempted(true);
     setSubmitError('');
@@ -105,7 +105,7 @@ export default function WithdrawPage({
     setSubmitting(true);
 
     try {
-      const res = submitWithdrawal({
+      const res = await submitWithdrawal({
         method,
         destination: needsDestination ? trimmedDestination : '',
         diamonds: parsedAmount,
@@ -116,6 +116,8 @@ export default function WithdrawPage({
         setSubmittedRecord(res.record);
       } else if (res?.reason === 'insufficient') {
         setSubmitError('Insufficient balance');
+      } else if (res?.message) {
+        setSubmitError(res.message);
       } else {
         setSubmitError('Unable to submit withdrawal request.');
       }

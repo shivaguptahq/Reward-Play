@@ -61,9 +61,9 @@ export default function DailyCheckInModal({ open, onClose }) {
 
   const dateRangeText = getDateRangeText(state.accountCreatedAt);
 
-  const handleCardClick = (day, reward, cardState) => {
+  const handleCardClick = async (day, reward, cardState) => {
     if (cardState !== 'active' || alreadyClaimedToday) return;
-    const res = claimCheckIn(day, reward);
+    const res = await claimCheckIn(day, reward);
     if (res && res.success) {
       const reducedMotion =
         typeof window !== 'undefined' &&

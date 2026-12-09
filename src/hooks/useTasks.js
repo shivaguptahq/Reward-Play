@@ -5,9 +5,23 @@ import {
   TASK_RESET,
   getSnakeDiamondReward,
 } from '../config/tasks.js';
-import { getLocalCalendarDay } from '../constants/checkin.js';
 import { useRewards } from '../context/RewardContext.jsx';
+
+function getUtcCalendarDay(date = new Date()) {
+  const safe = date instanceof Date ? date : new Date(date);
+  return safe.toISOString().slice(0, 10);
+}
 import { showRewardedAd } from '../ads/showRewardedAd.js';
+import {
+  apiAdReward,
+  apiAdStart,
+  apiSnakeCollect,
+  apiSnakeStart,
+  apiTasksBonusClaim,
+  apiTasksLinkStart,
+  apiTasksLinkVerify,
+  apiTasksStatus,
+} from '../services/api.js';
 import {
   LINK_VERIFICATION_CHANNEL,
   LINK_VERIFICATION_STORAGE_KEY,
@@ -51,7 +65,7 @@ function createDefaultTaskEntry(task) {
 }
 
 export function createDefaultTasksState(
-  dateStr = getLocalCalendarDay(),
+  dateStr = getUtcCalendarDay(),
   _prevTasks = null,
   _prevSchemaVersion = TASKS_SCHEMA_VERSION,
   prevChest = null
@@ -69,7 +83,7 @@ export function createDefaultTasksState(
   };
 }
 
-function normalizeTasksState(parsed, today = getLocalCalendarDay()) {
+function normalizeTasksState(parsed, today = getUtcCalendarDay()) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, state: createDefaultTasksState(today), migrated: true };
   }
@@ -134,7 +148,7 @@ function normalizeTasksState(parsed, today = getLocalCalendarDay()) {
 }
 
 function readTasksStorage() {
-  const today = getLocalCalendarDay();
+  const today = getUtcCalendarDay();
   try {
     const raw = localStorage.getItem(TASKS_STORAGE_KEY);
     if (raw === null) {
@@ -177,7 +191,6 @@ export function getTaskViewModel(task, entry, now) {
   const safeEntry = entry || createDefaultTaskEntry(task);
 
   if (task.type === 'snake') {
-    // Every fresh Snake game begins at 0.1
     return {
       group: 1,
       status: 'action',
@@ -265,7 +278,7 @@ export function getTaskViewModel(task, entry, now) {
 }
 
 export function useTasks() {
-  const { addReward } = useRewards();
+  const { authStatus, syncServerBalance } = useRewards();
 
   const [taskState, setTaskState] = useState(() => {
     const initial = readTasksStorage();
@@ -298,15 +311,74 @@ export function useTasks() {
   });
   const [now, setNow] = useState(() => Date.now());
   const [isWatchingAd, setIsWatchingAd] = useState(false);
+  const [adError, setAdError] = useState('');
+  const [adVerificationConfigured, setAdVerificationConfigured] = useState(true);
 
   const isClaimingRef = useRef(false);
   const isClaimingChestRef = useRef(false);
   const claimedSessionIdsRef = useRef(new Set());
   const isWatchingRef = useRef(false);
   const snakeLockRef = useRef(false);
+  const snakeQueueRef = useRef(Promise.resolve());
+
+  const syncTasksFromServer = useCallback(async () => {
+    if (authStatus !== 'authenticated') return;
+    const today = getUtcCalendarDay();
+    try {
+      const remote = await apiTasksStatus(today);
+      if (!remote || !remote.ok) return;
+      const serverToday = remote.date || today;
+
+      const local = readTasksStorage().state;
+      const mergedTasks = { ...local.tasks };
+
+      for (const linkId of ['link_1', 'link_2']) {
+        const remoteLink = remote.tasks?.[linkId];
+        if (remoteLink && (remoteLink.completed || remoteLink.rewardClaimed)) {
+          mergedTasks[linkId] = {
+            ...createDefaultLinkVerificationEntry(
+              TASKS_CONFIG.find((t) => t.id === linkId)
+            ),
+            ...remoteLink,
+            status: 'completed',
+            completed: true,
+            rewardClaimed: true,
+          };
+        }
+      }
+
+      if (remote.tasks?.watch_ads) {
+        mergedTasks.watch_ads = {
+          watched: Number(remote.tasks.watch_ads.watched || 0),
+        };
+        if (typeof remote.tasks.watch_ads.verificationConfigured === 'boolean') {
+          setAdVerificationConfigured(remote.tasks.watch_ads.verificationConfigured);
+        }
+      }
+
+      const nextState = {
+        ...local,
+        date: serverToday,
+        tasks: mergedTasks,
+        chest: remote.chest ? normalizeChestState(remote.chest, serverToday) : local.chest,
+      };
+      writeTasksStorage(nextState);
+      setTaskState(nextState);
+    } catch {
+      // Keep local view gracefully on transient failure
+    }
+  }, [authStatus]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return undefined;
+    queueMicrotask(() => {
+      syncTasksFromServer();
+    });
+    return undefined;
+  }, [authStatus, syncTasksFromServer]);
 
   const creditVerifiedLinks = useCallback(
-    (evaluatedState, newlyVerified) => {
+    async (evaluatedState, newlyVerified) => {
       if (!newlyVerified || newlyVerified.length === 0 || isClaimingRef.current) {
         if (evaluatedState) {
           writeTasksStorage(evaluatedState);
@@ -317,10 +389,10 @@ export function useTasks() {
 
       isClaimingRef.current = true;
       try {
+        const today = getUtcCalendarDay();
         const persisted = readTasksStorage().state;
-        const today = getLocalCalendarDay();
         const nextTasks = { ...persisted.tasks };
-        const rewardsToCredit = [];
+        let anyVerified = false;
 
         for (const { task, entry } of newlyVerified) {
           const latestEntry = normalizeLinkVerificationEntry(task, nextTasks[task.id]);
@@ -332,19 +404,45 @@ export function useTasks() {
             continue;
           }
 
-          if (sid) {
-            claimedSessionIdsRef.current.add(sid);
+          if (authStatus !== 'authenticated') {
+            nextTasks[task.id] = {
+              ...latestEntry,
+              status: 'interrupted',
+              interrupted: true,
+              interruptionReason: 'left_not_detected',
+            };
+            continue;
           }
 
-          nextTasks[task.id] = {
-            ...latestEntry,
-            ...entry,
-            status: 'completed',
-            completed: true,
-            rewardClaimed: true,
-            interrupted: false,
-          };
-          rewardsToCredit.push(task);
+          if (sid) claimedSessionIdsRef.current.add(sid);
+
+          try {
+            const res = await apiTasksLinkVerify(
+              task.id,
+              sid,
+              Boolean(entry.awayObserved ?? latestEntry.awayObserved),
+              today
+            );
+            nextTasks[task.id] = {
+              ...latestEntry,
+              ...entry,
+              status: 'completed',
+              completed: true,
+              rewardClaimed: true,
+              interrupted: false,
+            };
+            anyVerified = true;
+            syncServerBalance(res.balance, { refreshHistory: true });
+          } catch {
+            nextTasks[task.id] = {
+              ...latestEntry,
+              status: 'interrupted',
+              interrupted: true,
+              completed: false,
+              rewardClaimed: false,
+              interruptionReason: 'early_return',
+            };
+          }
         }
 
         const mergedBase = evaluatedState ? evaluatedState.tasks : persisted.tasks;
@@ -358,20 +456,17 @@ export function useTasks() {
           chest: syncChestWithTasks(persisted.chest, finalState, today),
         };
 
-        // Persist rewardClaimed & chest progress BEFORE crediting wallet balance
         writeTasksStorage(finalState);
         setTaskState(finalState);
-
-        for (const task of rewardsToCredit) {
-          addReward(task.reward, 'task', 'Task: Open Link');
+        if (anyVerified) {
+          syncTasksFromServer();
         }
-
-        return rewardsToCredit.length > 0;
+        return anyVerified;
       } finally {
         isClaimingRef.current = false;
       }
     },
-    [addReward]
+    [authStatus, syncServerBalance, syncTasksFromServer]
   );
 
   const runVerificationCheck = useCallback(
@@ -425,7 +520,6 @@ export function useTasks() {
     }
   }, []);
 
-  // Complete any recovered session on mount asynchronously via microtask
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -438,7 +532,6 @@ export function useTasks() {
     };
   }, [runVerificationCheck]);
 
-  // Browser lifecycle listeners: visibilitychange, focus, blur, pagehide, pageshow, storage, signal
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -504,7 +597,6 @@ export function useTasks() {
     };
   }, [markAway, runVerificationCheck]);
 
-  // Display tick only while at least one link session is verifying (NEVER auto-awards on tick)
   const hasVerifyingLink = TASKS_CONFIG.some((task) => {
     if (task.type !== 'link') return false;
     const entry = taskState.tasks[task.id];
@@ -525,7 +617,7 @@ export function useTasks() {
       setNow(currentNow);
 
       const read = readTasksStorage();
-      const today = getLocalCalendarDay(new Date(currentNow));
+      const today = getUtcCalendarDay(new Date(currentNow));
       if (TASK_RESET === 'daily' && read.state.date !== today) {
         writeTasksStorage(read.state);
         setTaskState(read.state);
@@ -554,16 +646,27 @@ export function useTasks() {
     return () => clearInterval(id);
   }, [hasVerifyingLink]);
 
-  const startLinkTask = useCallback((task) => {
-    const currentNow = Date.now();
-    setNow(currentNow);
-    return startLinkVerification(task, {
-      now: currentNow,
-      readState: () => readTasksStorage().state,
-      writeState: writeTasksStorage,
-      onStateChange: setTaskState,
-    });
-  }, []);
+  const startLinkTask = useCallback(
+    (task) => {
+      const currentNow = Date.now();
+      setNow(currentNow);
+      const started = startLinkVerification(task, {
+        now: currentNow,
+        readState: () => readTasksStorage().state,
+        writeState: writeTasksStorage,
+        onStateChange: setTaskState,
+      });
+      if (started?.started && started.session && authStatus === 'authenticated') {
+        apiTasksLinkStart(
+          task.id,
+          started.session.sessionId,
+          getUtcCalendarDay()
+        ).catch(() => {});
+      }
+      return started;
+    },
+    [authStatus]
+  );
 
   const verifyLinkTask = useCallback(
     (task) => {
@@ -577,7 +680,19 @@ export function useTasks() {
   const watchAdTask = useCallback(
     async (task) => {
       if (!task || task.type !== 'ad' || isWatchingRef.current) return false;
+      setAdError('');
 
+      if (authStatus !== 'authenticated') {
+        setAdError('Open inside Telegram to watch rewarded ads.');
+        return false;
+      }
+
+      if (!adVerificationConfigured) {
+        setAdError('Rewarded ads are currently unavailable until ad provider verification is configured.');
+        return false;
+      }
+
+      const today = getUtcCalendarDay();
       const initialRead = readTasksStorage();
       const initialEntry = initialRead.state.tasks[task.id] || { watched: 0 };
       if (initialEntry.watched >= task.maxPerDay) {
@@ -588,22 +703,32 @@ export function useTasks() {
       isWatchingRef.current = true;
       setIsWatchingAd(true);
       try {
+        const startRes = await apiAdStart(today);
+        if (!startRes || !startRes.nonce) {
+          return false;
+        }
+
         const res = await showRewardedAd();
         if (!res || res.completed !== true) {
+          if (res?.unavailable) {
+            setAdError('Rewarded ad provider SDK is not configured.');
+          }
+          return false;
+        }
+
+        const rewardRes = await apiAdReward(
+          startRes.nonce,
+          res.postbackSignature || '',
+          today
+        );
+        if (!rewardRes || !rewardRes.ok) {
           return false;
         }
 
         const latestRead = readTasksStorage();
-        const latestEntry = latestRead.state.tasks[task.id] || { watched: 0 };
-        if (latestEntry.watched >= task.maxPerDay) {
-          setTaskState(latestRead.state);
-          return false;
-        }
-
-        const today = getLocalCalendarDay();
         const nextTasks = {
           ...latestRead.state.tasks,
-          [task.id]: { watched: latestEntry.watched + 1 },
+          [task.id]: { watched: Number(rewardRes.watchedToday) },
         };
         const intermediateState = {
           ...latestRead.state,
@@ -616,43 +741,59 @@ export function useTasks() {
 
         writeTasksStorage(nextState);
         setTaskState(nextState);
-        addReward(task.rewardPerAd, 'ad', 'Watch Ad & Earn');
+        syncServerBalance(rewardRes.balance, { refreshHistory: true });
+        syncTasksFromServer();
         return true;
+      } catch (err) {
+        setAdError(err?.message || 'Unable to verify rewarded ad view.');
+        return false;
       } finally {
         isWatchingRef.current = false;
         setIsWatchingAd(false);
       }
     },
-    [addReward]
+    [adVerificationConfigured, authStatus, syncServerBalance, syncTasksFromServer]
   );
 
-  const startSnakeSession = useCallback((snakeTask, sessionId) => {
-    if (!snakeTask) return null;
-    const read = readTasksStorage();
-    const fresh = createFreshSnakeSession(Date.now(), sessionId);
+  const startSnakeSession = useCallback(
+    (snakeTask, sessionId) => {
+      if (!snakeTask) return null;
+      const read = readTasksStorage();
+      const fresh = createFreshSnakeSession(Date.now(), sessionId);
 
-    const nextState = {
-      ...read.state,
-      tasks: {
-        ...read.state.tasks,
-        [snakeTask.id]: fresh,
-      },
-    };
-    writeTasksStorage(nextState);
-    setTaskState(nextState);
-    return fresh;
-  }, []);
+      const nextState = {
+        ...read.state,
+        tasks: {
+          ...read.state.tasks,
+          [snakeTask.id]: fresh,
+        },
+      };
+      writeTasksStorage(nextState);
+      setTaskState(nextState);
+
+      if (authStatus === 'authenticated') {
+        snakeQueueRef.current = snakeQueueRef.current
+          .then(() => apiSnakeStart(sessionId))
+          .catch(() => {});
+      }
+      return fresh;
+    },
+    [authStatus]
+  );
 
   const recordSnakeDiamond = useCallback(
     (snakeTask, sessionKey) => {
       if (!snakeTask || snakeLockRef.current) {
         return { credited: false, eaten: 0, rewardTenths: 0, nextRewardTenths: 1 };
       }
+      if (authStatus !== 'authenticated') {
+        return { credited: false, eaten: 0, rewardTenths: 0, nextRewardTenths: 1 };
+      }
       snakeLockRef.current = true;
 
       try {
         const read = readTasksStorage();
-        const today = getLocalCalendarDay();
+        const today = getUtcCalendarDay();
         const existing = read.state.tasks[snakeTask.id];
         const baseSession =
           existing && existing.currentGameSessionId === sessionKey
@@ -660,8 +801,6 @@ export function useTasks() {
             : createFreshSnakeSession(Date.now(), sessionKey);
 
         const applied = applyDiamondEatenToSession(baseSession, Date.now());
-
-        // Count Play Game toward today's task progress at most ONCE per day
         const nextChest = addChestEvent(
           read.state.chest,
           `snake:${snakeTask.id}:${today}`,
@@ -677,10 +816,18 @@ export function useTasks() {
           chest: nextChest,
         };
 
-        // Persist session data & task progress BEFORE crediting wallet balance
         writeTasksStorage(nextState);
         setTaskState(nextState);
-        addReward(applied.earnedReward, 'snake', 'Snake: Diamond', sessionKey);
+
+        const eventIndex = applied.session.currentGameDiamondsEaten;
+        snakeQueueRef.current = snakeQueueRef.current
+          .then(async () => {
+            const res = await apiSnakeCollect(sessionKey, eventIndex, today);
+            if (res && res.ok) {
+              syncServerBalance(res.balance, { refreshHistory: true });
+            }
+          })
+          .catch(() => {});
 
         return {
           credited: true,
@@ -693,7 +840,7 @@ export function useTasks() {
         snakeLockRef.current = false;
       }
     },
-    [addReward]
+    [authStatus, syncServerBalance]
   );
 
   const completeSnakeSession = useCallback((snakeTask, sessionKey, status = 'gameover') => {
@@ -718,22 +865,20 @@ export function useTasks() {
     return true;
   }, []);
 
-  const claimDailyChest = useCallback(() => {
-    if (isClaimingChestRef.current) return false;
+  const claimDailyChest = useCallback(async () => {
+    if (isClaimingChestRef.current || authStatus !== 'authenticated') return false;
     isClaimingChestRef.current = true;
 
     try {
+      const today = getUtcCalendarDay();
+      const res = await apiTasksBonusClaim(today);
+      if (!res || !res.ok) return false;
+
       const read = readTasksStorage();
-      const today = getLocalCalendarDay();
       const currentChest = normalizeChestState(read.state.chest, today);
-
-      if (!currentChest.unlocked || currentChest.claimed) {
-        setTaskState(read.state);
-        return false;
-      }
-
       const claimedChest = {
         ...currentChest,
+        completedCount: CHEST_CONFIG.targetTasks,
         unlocked: false,
         claimed: true,
         claimedAt: Date.now(),
@@ -743,16 +888,16 @@ export function useTasks() {
         ...read.state,
         chest: claimedChest,
       };
-
-      // Persist claimed state first before crediting reward
       writeTasksStorage(nextState);
       setTaskState(nextState);
-      addReward(CHEST_CONFIG.reward, 'task', 'Tasks Reward (5/5 Completed)');
+      syncServerBalance(res.balance, { refreshHistory: true });
       return true;
+    } catch {
+      return false;
     } finally {
       isClaimingChestRef.current = false;
     }
-  }, [addReward]);
+  }, [authStatus, syncServerBalance]);
 
   const sortedTasks = [...TASKS_CONFIG]
     .map((task, idx) => {
@@ -762,7 +907,7 @@ export function useTasks() {
     })
     .sort((a, b) => a.vm.group - b.vm.group || a.idx - b.idx);
 
-  const chest = normalizeChestState(taskState.chest, getLocalCalendarDay());
+  const chest = normalizeChestState(taskState.chest, getUtcCalendarDay());
   const snakeSession = normalizeSnakeSession(taskState.tasks.play_snake);
 
   return {
@@ -771,6 +916,8 @@ export function useTasks() {
     chest,
     snakeSession,
     isWatchingAd,
+    adError,
+    adVerificationConfigured,
     startLinkTask,
     verifyLinkTask,
     watchAdTask,

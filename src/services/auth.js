@@ -1,0 +1,39 @@
+export function initTelegramWebApp() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      if (typeof tg.ready === 'function') tg.ready();
+      if (typeof tg.expand === 'function') tg.expand();
+      return tg;
+    }
+  } catch {
+    // Ignore non-Telegram browser errors cleanly
+  }
+  return null;
+}
+
+export function getTelegramInitData() {
+  if (typeof window === 'undefined') return '';
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && typeof tg.initData === 'string' && tg.initData.trim().length > 0) {
+      return tg.initData.trim();
+    }
+    // Fallback if Telegram passed tgWebAppData inside URL hash
+    if (window.location && window.location.hash) {
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const raw = hashParams.get('tgWebAppData');
+      if (raw && raw.trim().length > 0) {
+        return raw.trim();
+      }
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+export function hasTelegramSession() {
+  return getTelegramInitData().length > 0;
+}
