@@ -5,6 +5,7 @@ import {
   apiGetBalance,
   apiGetTransactions,
   apiHeartbeat,
+  apiWalletTransfer,
   apiWithdrawalCreate,
 } from '../services/api.js';
 import { getTelegramInitData, initTelegramWebApp } from '../services/auth.js';
@@ -68,6 +69,7 @@ export function RewardProvider({ children }) {
 
   const isClaimingCheckInRef = useRef(false);
   const isSubmittingWithdrawRef = useRef(false);
+  const isTransferringRef = useRef(false);
   const bootstrapInFlightRef = useRef(false);
 
   useEffect(() => {
@@ -183,16 +185,21 @@ export function RewardProvider({ children }) {
     try {
       const res = await apiGetBalance();
       if (res && res.ok) {
+        const nextBal = Number(res.balance ?? 0);
+        const nextUnits = Number.isInteger(res.balanceUnits)
+          ? res.balanceUnits
+          : Math.max(0, Math.round(nextBal * 1_000_000));
         setState((s) => ({
           ...s,
-          balance: Number(res.balance ?? s.balance),
+          balance: Number.isFinite(nextBal) ? nextBal : s.balance,
           coins: Number(res.coins ?? s.coins),
         }));
         setUser((u) =>
           u
             ? {
                 ...u,
-                balance: Number(res.balance ?? u.balance),
+                balance: Number.isFinite(nextBal) ? nextBal : u.balance,
+                balanceUnits: nextUnits,
                 coins: Number(res.coins ?? u.coins),
                 adsWatched: Number(res.adsWatched ?? u.adsWatched),
               }
@@ -205,19 +212,28 @@ export function RewardProvider({ children }) {
   }, [authStatus]);
 
   const syncServerBalance = useCallback(
-    (nextBalance, { spinState = null, checkInState = null, refreshHistory = true } = {}) => {
+    (
+      nextBalance,
+      { balanceUnits = null, spinState = null, checkInState = null, refreshHistory = true } = {}
+    ) => {
       if (Number.isFinite(nextBalance)) {
+        const computedUnits = Number.isInteger(balanceUnits)
+          ? balanceUnits
+          : Math.max(0, Math.round(Number(nextBalance) * 1_000_000));
         setState((s) => ({
           ...s,
           balance: Number(nextBalance),
           ...(spinState ? { spin: spinState } : {}),
           ...(checkInState ? { checkIn: checkInState } : {}),
         }));
-        setUser((u) => (u ? { ...u, balance: Number(nextBalance) } : u));
+        setUser((u) =>
+          u ? { ...u, balance: Number(nextBalance), balanceUnits: computedUnits } : u
+        );
       }
       if (refreshHistory) {
-        refreshTransactions();
+        return refreshTransactions();
       }
+      return Promise.resolve();
     },
     [refreshTransactions]
   );
@@ -282,6 +298,42 @@ export function RewardProvider({ children }) {
     [authStatus, refreshTransactions]
   );
 
+  const transferDiamonds = useCallback(
+    async ({ recipientUniqueId, amount, idempotencyKey }) => {
+      if (isTransferringRef.current) return { success: false, reason: 'busy' };
+      if (authStatus !== 'authenticated') {
+        return {
+          success: false,
+          reason: 'unauthenticated',
+          message: 'Open this app inside Telegram to transfer diamonds.',
+        };
+      }
+
+      isTransferringRef.current = true;
+      try {
+        const res = await apiWalletTransfer({
+          recipientUniqueId,
+          amount,
+          idempotencyKey,
+        });
+        await syncServerBalance(res.balance, {
+          balanceUnits: res.balanceUnits,
+          refreshHistory: true,
+        });
+        return { success: true, transfer: res };
+      } catch (err) {
+        return {
+          success: false,
+          reason: err?.code || 'transfer_failed',
+          message: err?.message || 'Unable to complete diamond transfer.',
+        };
+      } finally {
+        isTransferringRef.current = false;
+      }
+    },
+    [authStatus, syncServerBalance]
+  );
+
   // Kept for component API safety: frontend never mutates balances without backend approval
   const addReward = useCallback(() => ({ success: false, reason: 'server_required' }), []);
   const spendCoins = useCallback(() => ({ success: false, reason: 'server_required' }), []);
@@ -313,6 +365,7 @@ export function RewardProvider({ children }) {
     syncServerBalance,
     claimCheckIn,
     submitWithdrawal,
+    transferDiamonds,
     addReward,
     spendCoins,
     pushNotification,

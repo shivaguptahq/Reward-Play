@@ -141,6 +141,15 @@ export const apiWithdrawalCreate = ({ method, destination, diamonds, idempotency
     body: { method, destination, diamonds, idempotencyKey },
   });
 
+// Wallet-to-Wallet transfer endpoints
+export const apiLookupWalletRecipient = (uniqueId) =>
+  apiRequest(`/api/wallet/recipient?uniqueId=${encodeURIComponent(uniqueId)}`);
+export const apiWalletTransfer = ({ recipientUniqueId, amount, idempotencyKey }) =>
+  apiRequest('/api/wallet/transfer', {
+    method: 'POST',
+    body: { recipientUniqueId, amount, idempotencyKey },
+  });
+
 // Protected Admin endpoints
 export const apiAdminStats = () => apiRequest('/api/admin/stats');
 export const apiAdminUsers = (q = '', page = 1, limit = 20) =>

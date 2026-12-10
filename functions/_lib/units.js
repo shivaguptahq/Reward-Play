@@ -52,6 +52,51 @@ export const RUPEES_PER_UNIT = 100;
 export const MIN_WITHDRAW = 1000;
 export const MAX_WITHDRAW = 100000;
 
+// Wallet-to-wallet transfer rules
+export const MIN_TRANSFER_DIAMONDS = 1;
+export const MIN_TRANSFER_UNITS = toUnits(MIN_TRANSFER_DIAMONDS);
+export const MAX_TRANSFER_DIAMONDS = 1_000_000;
+export const MAX_TRANSFER_UNITS = toUnits(MAX_TRANSFER_DIAMONDS);
+
+/**
+ * Strictly parses a decimal or integer diamond input into exact integer micro-diamonds
+ * without floating-point arithmetic errors.
+ */
+export function parseExactDiamondUnits(rawValue) {
+  if (typeof rawValue === 'number') {
+    if (!Number.isFinite(rawValue) || rawValue <= 0) return null;
+    rawValue = String(rawValue);
+  }
+  if (typeof rawValue !== 'string') return null;
+
+  const trimmed = rawValue.trim();
+  if (!/^\d+(?:\.\d{1,6})?$/.test(trimmed)) {
+    return null;
+  }
+
+  const [wholeStr, fracStr = ''] = trimmed.split('.');
+  if (wholeStr.length > 10) return null;
+
+  const whole = Number(wholeStr);
+  const frac = Number(fracStr.padEnd(6, '0'));
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) {
+    return null;
+  }
+
+  const units = whole * UNIT_SCALE + frac;
+  if (!Number.isSafeInteger(units) || units <= 0) {
+    return null;
+  }
+  return units;
+}
+
+export function maskUniqueId(uniqueId) {
+  const clean = typeof uniqueId === 'string' ? uniqueId.trim() : '';
+  if (clean.length <= 4) return clean ? `${clean[0]}•••` : '••••';
+  if (clean.length <= 7) return `${clean.slice(0, 2)}•••${clean.slice(-2)}`;
+  return `${clean.slice(0, 3)}••••${clean.slice(-3)}`;
+}
+
 // Tasks rules (matched to config/tasks.js)
 export const TASKS_META = {
   link_1: { url: 'https://example.com/1', waitSeconds: 30, reward: 5 },

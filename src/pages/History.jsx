@@ -23,18 +23,30 @@ export default function History() {
         </div>
       </div>
       {state.transactions.length === 0 && <div className="card"><div className="muted">No transactions yet.</div></div>}
-      {state.transactions.map(t => (
-        <div key={t.id} className="card mb" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <img src={diamondImg} alt="diamond" style={{ width: 24, height: 24, objectFit: 'contain' }} />
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 600 }}>{t.desc}</div>
-            <div className="muted" style={{ fontSize: 12 }}>{new Date(t.date).toLocaleString()}</div>
+      {state.transactions.map((t) => {
+        const isSent = t.source === 'transfer_out';
+        const isReceived = t.source === 'transfer_in';
+        const transferTypeLabel = isSent ? 'Sent' : isReceived ? 'Received' : null;
+        return (
+          <div key={t.id} className="card mb" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <img src={diamondImg} alt="diamond" style={{ width: 24, height: 24, objectFit: 'contain' }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600 }}>
+                {transferTypeLabel ? `${transferTypeLabel} · ` : ''}
+                {t.desc}
+              </div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {new Date(t.date).toLocaleString()}
+                {(isSent || isReceived) && t.sessionKey ? ` · ID: ${t.sessionKey}` : ''}
+              </div>
+            </div>
+            <div style={{ color: t.type === 'earn' ? '#0866E9' : '#ef4444', fontWeight: 700, flexShrink: 0 }}>
+              {t.type === 'earn' ? '+' : '-'}
+              {Number(t.amount).toFixed(Number.isInteger(Number(t.amount)) ? 0 : 4)} Diamonds
+            </div>
           </div>
-          <div style={{ color: t.type === 'earn' ? '#0866E9' : '#ef4444', fontWeight: 700 }}>
-            {t.type === 'earn' ? '+' : '-'}{t.amount.toFixed(4)}
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

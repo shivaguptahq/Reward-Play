@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRewards } from '../context/RewardContext.jsx';
 import diamondImg from '../images/diamond-logo-2-Photoroom.png';
@@ -46,6 +47,10 @@ function getSourceTitle(source) {
       return 'Game Reward';
     case 'spin':
       return 'Spin Reward';
+    case 'transfer_in':
+      return 'Received Diamonds';
+    case 'transfer_out':
+      return 'Sent Diamonds';
     default:
       return 'Diamond Reward';
   }
@@ -61,6 +66,10 @@ function renderSourceIcon(source) {
       return <ClipboardCheck size={19} strokeWidth={1.85} />;
     case 'game':
       return <Gamepad2 size={19} strokeWidth={1.85} />;
+    case 'transfer_in':
+      return <ArrowDown size={19} strokeWidth={1.85} />;
+    case 'transfer_out':
+      return <ArrowUpRight size={19} strokeWidth={1.85} />;
     default:
       return <img src={diamondImg} alt="" className="wallet-history-icon-img" />;
   }
@@ -68,10 +77,16 @@ function renderSourceIcon(source) {
 
 export default function Wallet() {
   const nav = useNavigate();
-  const { balance, state } = useRewards();
+  const { balance, state, authStatus, refreshBalance, refreshTransactions } = useRewards();
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    refreshBalance();
+    refreshTransactions();
+  }, [authStatus, refreshBalance, refreshTransactions]);
 
   const earnings = (Array.isArray(state.transactions) ? state.transactions : [])
-    .filter((t) => t && t.type === 'earn')
+    .filter((t) => t && (t.type === 'earn' || t.source === 'transfer_out'))
     .slice(0, 20);
 
   return (
@@ -89,13 +104,23 @@ export default function Wallet() {
         {/* 2. Action Buttons Row */}
         <section className="wallet-actions-row" aria-label="Wallet Actions">
           <div className="wallet-action-item">
-            <button type="button" className="wallet-action-btn" onClick={() => {}} aria-label="Send">
+            <button
+              type="button"
+              className="wallet-action-btn"
+              onClick={() => nav('/wallet/send')}
+              aria-label="Send"
+            >
               <ArrowUpRight size={22} strokeWidth={1.85} />
             </button>
             <span className="wallet-action-label">Send</span>
           </div>
           <div className="wallet-action-item">
-            <button type="button" className="wallet-action-btn" onClick={() => {}} aria-label="Receive">
+            <button
+              type="button"
+              className="wallet-action-btn"
+              onClick={() => nav('/wallet/receive')}
+              aria-label="Receive"
+            >
               <ArrowDown size={22} strokeWidth={1.85} />
             </button>
             <span className="wallet-action-label">Receive</span>
@@ -136,7 +161,16 @@ export default function Wallet() {
           </button>
         </section>
 
-        <h2 className="wallet-history-title">Earning History</h2>
+        <div className="wallet-history-header">
+          <h2 className="wallet-history-title">Earning History</h2>
+          <button
+            type="button"
+            className="wallet-history-all-btn"
+            onClick={() => nav('/history')}
+          >
+            View All
+          </button>
+        </div>
       </div>
 
       {/* 5. Scrollable Earning History */}
@@ -148,23 +182,39 @@ export default function Wallet() {
           </div>
         ) : (
           <div className="wallet-history-list">
-            {earnings.map((t, idx) => (
-              <div key={`${t.id}-${idx}`} className="wallet-history-row">
-                <div className="wallet-history-icon-wrap" aria-hidden="true">
-                  {renderSourceIcon(t.source)}
-                </div>
-                <div className="wallet-history-middle">
-                  <div className="wallet-history-desc">
-                    {t.desc || getSourceTitle(t.source)}
+            {earnings.map((t, idx) => {
+              const isSent = t.source === 'transfer_out' || t.type === 'spend';
+              const isTransfer = t.source === 'transfer_in' || t.source === 'transfer_out';
+              return (
+                <div key={`${t.id}-${idx}`} className="wallet-history-row">
+                  <div className="wallet-history-icon-wrap" aria-hidden="true">
+                    {renderSourceIcon(t.source)}
                   </div>
-                  <div className="wallet-history-date">{formatHistoryDate(t.date)}</div>
+                  <div className="wallet-history-middle">
+                    <div className="wallet-history-desc">
+                      {t.desc || getSourceTitle(t.source)}
+                    </div>
+                    <div className="wallet-history-date">
+                      {t.source === 'transfer_in' && 'Received · '}
+                      {t.source === 'transfer_out' && 'Sent · '}
+                      {formatHistoryDate(t.date)}
+                      {isTransfer && t.sessionKey ? ` · ${t.sessionKey}` : ''}
+                    </div>
+                  </div>
+                  <div
+                    className={`wallet-history-amount-wrap ${
+                      isSent ? 'wallet-history-amount-wrap--sent' : ''
+                    }`.trim()}
+                  >
+                    <span>
+                      {isSent ? '-' : '+'}
+                      {formatEarnAmount(t.amount)}
+                    </span>
+                    <img src={diamondImg} alt="" className="wallet-history-mini-diamond" />
+                  </div>
                 </div>
-                <div className="wallet-history-amount-wrap">
-                  <span>+{formatEarnAmount(t.amount)}</span>
-                  <img src={diamondImg} alt="" className="wallet-history-mini-diamond" />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

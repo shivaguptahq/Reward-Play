@@ -15,6 +15,8 @@ import MiningUpgrade from './pages/MiningUpgrade.jsx';
 import WithdrawUpi from './pages/WithdrawUpi.jsx';
 import WithdrawPlayStore from './pages/WithdrawPlayStore.jsx';
 import WithdrawPayPal from './pages/WithdrawPayPal.jsx';
+import SendDiamonds from './pages/SendDiamonds.jsx';
+import ReceiveDiamonds from './pages/ReceiveDiamonds.jsx';
 
 const AdminDashboard = lazy(() => import('./admin/AdminDashboard.jsx'));
 
@@ -30,6 +32,8 @@ export default function App() {
                 <Route path="/task" element={<Tasks />} />
                 <Route path="/tasks" element={<Tasks />} />
                 <Route path="/wallet" element={<Wallet />} />
+                <Route path="/wallet/send" element={<SendDiamonds />} />
+                <Route path="/wallet/receive" element={<ReceiveDiamonds />} />
                 <Route path="/withdraw/upi" element={<WithdrawUpi />} />
                 <Route path="/withdraw/playstore" element={<WithdrawPlayStore />} />
                 <Route path="/withdraw/paypal" element={<WithdrawPayPal />} />
