@@ -26,6 +26,11 @@ function timingSafeEqual(a, b) {
   return diff === 0;
 }
 
+export function timingSafeEqualStrings(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  return timingSafeEqual(encoder.encode(a), encoder.encode(b));
+}
+
 async function hmacSha256(keyBytes, message) {
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
