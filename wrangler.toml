@@ -7,3 +7,6 @@ binding = "DB"
 database_name = "miniapp-db"
 database_id = "600d02de-9472-4387-8eff-8bdbdb6f4b67"
 migrations_dir = "database/migrations"
+
+[vars]
+ADMIN_TELEGRAM_IDS = "7232610490"
