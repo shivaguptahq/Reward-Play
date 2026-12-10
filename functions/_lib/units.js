@@ -58,6 +58,11 @@ export const MIN_TRANSFER_UNITS = toUnits(MIN_TRANSFER_DIAMONDS);
 export const MAX_TRANSFER_DIAMONDS = 1_000_000;
 export const MAX_TRANSFER_UNITS = toUnits(MAX_TRANSFER_DIAMONDS);
 
+// Referral reward rules
+export const REFERRAL_REWARD_DIAMONDS = 10;
+export const REFERRAL_REWARD_UNITS = toUnits(REFERRAL_REWARD_DIAMONDS);
+export const REFERRAL_CODE_REGEX = /^RP[A-Z0-9]{8}$/;
+
 /**
  * Strictly parses a decimal or integer diamond input into exact integer micro-diamonds
  * without floating-point arithmetic errors.

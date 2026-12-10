@@ -77,8 +77,11 @@ export async function apiRequest(path, { method = 'GET', body = null, dedupe = f
 
 // Health & User endpoints
 export const apiHealth = () => apiRequest('/api/health', { dedupe: true });
-export const apiBootstrapUser = (initData) =>
-  apiRequest('/api/user', { method: 'POST', body: { initData } });
+export const apiBootstrapUser = (initData, startParam = '') =>
+  apiRequest('/api/user', {
+    method: 'POST',
+    body: startParam ? { initData, startParam } : { initData },
+  });
 export const apiGetMe = () => apiRequest('/api/user/me', { dedupe: true });
 export const apiGetBalance = () => apiRequest('/api/user/balance', { dedupe: true });
 export const apiGetTransactions = (page = 1, limit = 20) =>
@@ -148,6 +151,14 @@ export const apiWalletTransfer = ({ recipientUniqueId, amount, idempotencyKey })
   apiRequest('/api/wallet/transfer', {
     method: 'POST',
     body: { recipientUniqueId, amount, idempotencyKey },
+  });
+
+// Referral endpoints
+export const apiReferralOverview = () => apiRequest('/api/referral/overview', { dedupe: true });
+export const apiReferralApply = (referralCode) =>
+  apiRequest('/api/referral/apply', {
+    method: 'POST',
+    body: { referralCode },
   });
 
 // Protected Admin endpoints

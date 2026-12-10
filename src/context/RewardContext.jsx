@@ -5,10 +5,15 @@ import {
   apiGetBalance,
   apiGetTransactions,
   apiHeartbeat,
+  apiReferralApply,
   apiWalletTransfer,
   apiWithdrawalCreate,
 } from '../services/api.js';
-import { getTelegramInitData, initTelegramWebApp } from '../services/auth.js';
+import {
+  getTelegramInitData,
+  getTelegramStartParam,
+  initTelegramWebApp,
+} from '../services/auth.js';
 
 const DAILY_LIMIT = 100;
 const SETTINGS_STORAGE_KEY = 'rp_settings_v1';
@@ -70,6 +75,7 @@ export function RewardProvider({ children }) {
   const isClaimingCheckInRef = useRef(false);
   const isSubmittingWithdrawRef = useRef(false);
   const isTransferringRef = useRef(false);
+  const isApplyingReferralRef = useRef(false);
   const bootstrapInFlightRef = useRef(false);
 
   useEffect(() => {
@@ -126,7 +132,8 @@ export function RewardProvider({ children }) {
     bootstrapInFlightRef.current = true;
     setAuthStatus((prev) => (prev === 'authenticated' ? prev : 'loading'));
     try {
-      const payload = await apiBootstrapUser(initData);
+      const startParam = getTelegramStartParam();
+      const payload = await apiBootstrapUser(initData, startParam);
       applyBootstrapPayload(payload);
       return payload;
     } catch (err) {
@@ -334,6 +341,36 @@ export function RewardProvider({ children }) {
     [authStatus, syncServerBalance]
   );
 
+  const applyReferralCode = useCallback(
+    async (referralCode) => {
+      if (isApplyingReferralRef.current) return { success: false, reason: 'busy' };
+      if (authStatus !== 'authenticated') {
+        return {
+          success: false,
+          reason: 'unauthenticated',
+          message: 'Open this app inside Telegram to apply a referral code.',
+        };
+      }
+
+      isApplyingReferralRef.current = true;
+      try {
+        const res = await apiReferralApply(referralCode);
+        setUser((u) => (u ? { ...u, hasReferrer: true } : u));
+        await Promise.all([refreshBalance(), refreshTransactions()]);
+        return { success: true, referral: res };
+      } catch (err) {
+        return {
+          success: false,
+          reason: err?.code || 'referral_apply_failed',
+          message: err?.message || 'Unable to apply referral code.',
+        };
+      } finally {
+        isApplyingReferralRef.current = false;
+      }
+    },
+    [authStatus, refreshBalance, refreshTransactions]
+  );
+
   // Kept for component API safety: frontend never mutates balances without backend approval
   const addReward = useCallback(() => ({ success: false, reason: 'server_required' }), []);
   const spendCoins = useCallback(() => ({ success: false, reason: 'server_required' }), []);
@@ -366,6 +403,7 @@ export function RewardProvider({ children }) {
     claimCheckIn,
     submitWithdrawal,
     transferDiamonds,
+    applyReferralCode,
     addReward,
     spendCoins,
     pushNotification,

@@ -2,6 +2,7 @@ import { errorJson, json, readJsonBody } from '../../_lib/response.js';
 import { authenticateRequest, serializeUser } from '../../_lib/telegramAuth.js';
 import { serializeTransaction } from '../../_lib/ledger.js';
 import { checkRateLimit, getClientIp, rateLimitErrorResponse } from '../../_lib/rateLimit.js';
+import { applyAndQualifyReferral } from '../../_lib/referral.js';
 import { CHECKIN_REWARDS, FREE_SPIN_COOLDOWN_MS, fromUnits } from '../../_lib/units.js';
 
 export async function onRequestPost(context) {
@@ -31,6 +32,30 @@ export async function onRequestPost(context) {
   if (!userRl.allowed) return rateLimitErrorResponse(userRl);
   if (!ipRl.allowed) return rateLimitErrorResponse(ipRl);
 
+  // Extract official Telegram start_param (from signed initData first, then client fallback)
+  let effectiveUserRow = userRow;
+  const initParams = new URLSearchParams(initData);
+  const signedStartParam = initParams.get('start_param') || '';
+  const startParam =
+    signedStartParam || (typeof body.startParam === 'string' ? body.startParam.trim() : '');
+
+  let referralStatus = null;
+  if (startParam && !effectiveUserRow.referred_by_user_id) {
+    const refRes = await applyAndQualifyReferral(db, {
+      referredUserRow: effectiveUserRow,
+      rawReferralCode: startParam,
+      now,
+    });
+    referralStatus = refRes.ok ? 'applied' : refRes.error;
+    if (refRes.ok) {
+      effectiveUserRow =
+        (await db
+          .prepare('SELECT * FROM users WHERE telegram_id = ? LIMIT 1')
+          .bind(tgUser.telegramId)
+          .first()) || effectiveUserRow;
+    }
+  }
+
   // Fetch user's current check-in, spin, transactions summary, and withdrawals in parallel
   const [checkInRows, spinRow, txRows, wdRows] = await Promise.all([
     db
@@ -57,7 +82,8 @@ export async function onRequestPost(context) {
 
   return json({
     ok: true,
-    user: serializeUser(userRow, isAdmin),
+    user: serializeUser(effectiveUserRow, isAdmin),
+    ...(referralStatus ? { referralStatus } : {}),
     checkIn: {
       claimedDays,
       streak: claimedDays.length,

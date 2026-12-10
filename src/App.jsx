@@ -17,6 +17,7 @@ import WithdrawPlayStore from './pages/WithdrawPlayStore.jsx';
 import WithdrawPayPal from './pages/WithdrawPayPal.jsx';
 import SendDiamonds from './pages/SendDiamonds.jsx';
 import ReceiveDiamonds from './pages/ReceiveDiamonds.jsx';
+import Referral from './pages/Referral.jsx';
 
 const AdminDashboard = lazy(() => import('./admin/AdminDashboard.jsx'));
 
@@ -34,6 +35,7 @@ export default function App() {
                 <Route path="/wallet" element={<Wallet />} />
                 <Route path="/wallet/send" element={<SendDiamonds />} />
                 <Route path="/wallet/receive" element={<ReceiveDiamonds />} />
+                <Route path="/referral" element={<Referral />} />
                 <Route path="/withdraw/upi" element={<WithdrawUpi />} />
                 <Route path="/withdraw/playstore" element={<WithdrawPlayStore />} />
                 <Route path="/withdraw/paypal" element={<WithdrawPayPal />} />

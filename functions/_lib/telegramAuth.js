@@ -1,5 +1,6 @@
 import { errorJson } from './response.js';
 import { fromUnits } from './units.js';
+import { ensureUserReferralCode, generateReferralCode } from './referral.js';
 
 const DEFAULT_MAX_AUTH_AGE_SEC = 86400; // 24 hours
 const MAX_FUTURE_SKEW_SEC = 300; // 5 minutes clock skew tolerance
@@ -159,6 +160,8 @@ export function serializeUser(row, isAdmin = false) {
     id: row.id,
     telegramId: row.telegram_id,
     uniqueId: row.unique_id,
+    referralCode: row.referral_code || '',
+    hasReferrer: Boolean(row.referred_by_user_id),
     username: row.username || '',
     firstName: row.first_name || 'Miner',
     balance: fromUnits(row.balance),
@@ -192,10 +195,11 @@ export async function findOrCreateUser(db, tgUser) {
     .first();
 
   if (existing) {
+    let current = existing;
     // Keep profile metadata fresh without modifying balance, coins, or unique_id
     if (
-      existing.username !== tgUser.username ||
-      existing.first_name !== tgUser.firstName
+      current.username !== tgUser.username ||
+      current.first_name !== tgUser.firstName
     ) {
       await db
         .prepare(
@@ -203,19 +207,23 @@ export async function findOrCreateUser(db, tgUser) {
         )
         .bind(tgUser.username, tgUser.firstName, tgUser.telegramId)
         .run();
-      return db
+      current = await db
         .prepare('SELECT * FROM users WHERE telegram_id = ? LIMIT 1')
         .bind(tgUser.telegramId)
         .first();
     }
-    return existing;
+    if (current && !current.referral_code) {
+      current = await ensureUserReferralCode(db, current);
+    }
+    return current;
   }
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const candidateUniqueId = generateRandom10DigitId();
+    const candidateReferralCode = generateReferralCode();
     const conflict = await db
-      .prepare('SELECT 1 FROM users WHERE unique_id = ? LIMIT 1')
-      .bind(candidateUniqueId)
+      .prepare('SELECT 1 FROM users WHERE unique_id = ? OR referral_code = ? LIMIT 1')
+      .bind(candidateUniqueId, candidateReferralCode)
       .first();
     if (conflict) continue;
 
@@ -223,12 +231,13 @@ export async function findOrCreateUser(db, tgUser) {
       await db
         .prepare(
           `INSERT OR IGNORE INTO users (
-            telegram_id, unique_id, username, first_name, balance, coins, ads_watched, last_active_at
-          ) VALUES (?, ?, ?, ?, 0, 0, 0, ?)`
+            telegram_id, unique_id, referral_code, username, first_name, balance, coins, ads_watched, last_active_at
+          ) VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?)`
         )
         .bind(
           tgUser.telegramId,
           candidateUniqueId,
+          candidateReferralCode,
           tgUser.username,
           tgUser.firstName,
           Date.now()
@@ -239,9 +248,11 @@ export async function findOrCreateUser(db, tgUser) {
         .prepare('SELECT * FROM users WHERE telegram_id = ? LIMIT 1')
         .bind(tgUser.telegramId)
         .first();
-      if (created) return created;
+      if (created) {
+        return created.referral_code ? created : ensureUserReferralCode(db, created);
+      }
     } catch {
-      // Retry on concurrent unique_id collision
+      // Retry on concurrent unique_id or referral_code collision
     }
   }
 

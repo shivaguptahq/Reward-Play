@@ -162,11 +162,22 @@ export default function Home() {
         </div>
         <div
           className="card"
+          role="button"
+          tabIndex={0}
+          aria-label="Refer and Earn"
           style={{
+            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             padding: 6,
+          }}
+          onClick={() => nav('/referral')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              nav('/referral');
+            }
           }}
         >
           <img

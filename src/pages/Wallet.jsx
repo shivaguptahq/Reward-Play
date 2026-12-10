@@ -51,6 +51,8 @@ function getSourceTitle(source) {
       return 'Received Diamonds';
     case 'transfer_out':
       return 'Sent Diamonds';
+    case 'referral':
+      return 'Referral Reward';
     default:
       return 'Diamond Reward';
   }

@@ -1,8 +1,10 @@
 import { errorJson, json, readJsonBody } from '../../_lib/response.js';
 import { isAdminTelegramId, timingSafeEqualStrings } from '../../_lib/telegramAuth.js';
 import { checkRateLimit } from '../../_lib/rateLimit.js';
+import { normalizeReferralCode } from '../../_lib/referral.js';
 
 const DEFAULT_ADMIN_PANEL_URL = 'https://reward-play.pages.dev/admin';
+const DEFAULT_MINI_APP_URL = 'https://reward-play.pages.dev/';
 
 const ADMIN_WELCOME_TEXT = [
   '🛡️ Admin Dashboard',
@@ -91,6 +93,46 @@ export async function onRequestPost(context) {
   }
 
   const command = extractBotCommand(message.text);
+  const fetchFn = typeof context.fetchImpl === 'function' ? context.fetchImpl : globalThis.fetch;
+
+  // Handle /start and /start ref_<CODE> referral deep links in private chats
+  if (command === '/start') {
+    if (message.chat?.type !== 'private') {
+      return json({ ok: true, ignored: true });
+    }
+    const parts = typeof message.text === 'string' ? message.text.trim().split(/\s+/) : [];
+    const rawArg = parts[1] || '';
+    const refCode = /^ref_/i.test(rawArg) ? normalizeReferralCode(rawArg) : '';
+    const appBaseUrl =
+      env && typeof env.MINI_APP_URL === 'string' && env.MINI_APP_URL.trim()
+        ? env.MINI_APP_URL.trim().replace(/\/$/, '')
+        : DEFAULT_MINI_APP_URL.replace(/\/$/, '');
+    const launchUrl = refCode ? `${appBaseUrl}/?startapp=ref_${refCode}` : `${appBaseUrl}/`;
+
+    const startReply = await sendTelegramMessage(
+      botToken,
+      {
+        chat_id: chatId,
+        text: '💎 Welcome to Reward Play!\n\nTap the button below to open the Mini App and start earning Diamonds.',
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: '🚀 Open Reward Play',
+                web_app: { url: launchUrl },
+              },
+            ],
+          ],
+        },
+      },
+      fetchFn
+    );
+    if (!startReply.ok) {
+      return errorJson('TELEGRAM_API_ERROR', 'Unable to deliver start message.', 502);
+    }
+    return json({ ok: true, command: '/start', hasReferral: Boolean(refCode) });
+  }
+
   if (command !== '/admin') {
     return json({ ok: true, ignored: true });
   }
@@ -104,7 +146,6 @@ export async function onRequestPost(context) {
     }
   }
 
-  const fetchFn = typeof context.fetchImpl === 'function' ? context.fetchImpl : globalThis.fetch;
   const isAdmin = isAdminTelegramId(senderId, env);
 
   if (!isAdmin) {
