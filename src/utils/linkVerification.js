@@ -138,7 +138,7 @@ export function openDestinationUrl(url) {
  */
 export function startLinkVerification(
   task,
-  { readState, writeState, onStateChange, now = Date.now() }
+  { readState, writeState, onStateChange, skipMirrorKeys = false, now = Date.now() }
 ) {
   if (!task || task.type !== 'link') {
     return { started: false, reason: 'invalid_task' };
@@ -179,7 +179,9 @@ export function startLinkVerification(
   };
 
   writeState(nextState);
-  persistVerificationRecords(nextState.tasks);
+  if (!skipMirrorKeys) {
+    persistVerificationRecords(nextState.tasks);
+  }
   onStateChange?.(nextState);
 
   openDestinationUrl(task.url);

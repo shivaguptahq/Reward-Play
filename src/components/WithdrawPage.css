@@ -5,6 +5,18 @@
   animation: withdrawFadeUp 200ms ease-out;
 }
 
+.withdraw-demo-notice {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
 @keyframes withdrawFadeUp {
   from {
     opacity: 0;

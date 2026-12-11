@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiSpinClaim } from '../services/api.js';
+import { browserClaimSpin } from '../services/browserService.js';
 
 export const SPIN_STORAGE_KEY = 'rp_spin';
 export const FREE_SPIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -27,7 +28,7 @@ export function formatSpinCountdown(ms) {
 }
 
 export function useSpinWheel(open) {
-  const { balance, state, authStatus, syncServerBalance } = useRewards();
+  const { balance, state, authStatus, isBrowserDemo, syncServerBalance } = useRewards();
   const [spinData, setSpinData] = useState(() => ({
     lastFreeSpinAt: state.spin?.lastFreeSpinAt ?? null,
     totalSpins: state.spin?.totalSpins ?? 0,
@@ -96,7 +97,7 @@ export function useSpinWheel(open) {
     if (isSpinningRef.current) return;
     setErrorMsg('');
 
-    if (authStatus !== 'authenticated') {
+    if (!isBrowserDemo && authStatus !== 'authenticated') {
       setErrorMsg('Open inside Telegram to spin and earn rewards.');
       return;
     }
@@ -119,7 +120,14 @@ export function useSpinWheel(open) {
 
     let res;
     try {
-      res = await apiSpinClaim(idempotencyKey, freeReady ? 'free' : 'paid');
+      if (isBrowserDemo) {
+        res = browserClaimSpin(idempotencyKey, freeReady ? 'free' : 'paid', currentNow);
+        if (!res || !res.ok) {
+          throw new Error(res?.message || 'Spin failed. Please try again.');
+        }
+      } else {
+        res = await apiSpinClaim(idempotencyKey, freeReady ? 'free' : 'paid');
+      }
     } catch (err) {
       isSpinningRef.current = false;
       setIsSpinning(false);
@@ -136,7 +144,11 @@ export function useSpinWheel(open) {
       totalSpins: spinData.totalSpins + 1,
     };
     setSpinData(updatedSpin);
-    syncServerBalance(res.balance, { spinState: updatedSpin, refreshHistory: true });
+    syncServerBalance(res.balance, {
+      balanceUnits: res.balanceUnits ?? null,
+      spinState: updatedSpin,
+      refreshHistory: true,
+    });
     pendingPrizeRef.current = winningPrize;
 
     const sliceAngle = 360 / SPIN_SEGMENTS.length;
@@ -155,7 +167,7 @@ export function useSpinWheel(open) {
     if (reducedMotion) {
       finishSpinAnimation();
     }
-  }, [authStatus, balance, finishSpinAnimation, spinData.lastFreeSpinAt, spinData.totalSpins, syncServerBalance]);
+  }, [authStatus, balance, finishSpinAnimation, isBrowserDemo, spinData.lastFreeSpinAt, spinData.totalSpins, syncServerBalance]);
 
   const resetResult = useCallback(() => {
     setSpinResult(null);

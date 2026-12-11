@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Share2 } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiReferralOverview } from '../services/api.js';
+import { browserGetReferralOverview } from '../services/browserService.js';
 import { copyTextWithFallback } from '../utils/clipboard.js';
 import diamondImg from '../images/diamond-logo-2-Photoroom.png';
 import './Referral.css';
@@ -26,7 +27,8 @@ function formatEarned(val) {
 
 export default function Referral() {
   const nav = useNavigate();
-  const { user, authStatus, applyReferralCode } = useRewards();
+  const { user, authStatus, isBrowserDemo, applyReferralCode } = useRewards();
+  const canUseReferral = authStatus === 'authenticated' || isBrowserDemo;
 
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -58,6 +60,12 @@ export default function Referral() {
   }, []);
 
   const loadOverview = useCallback(async () => {
+    if (isBrowserDemo) {
+      setOverview(browserGetReferralOverview());
+      setLoadError('');
+      setLoading(false);
+      return;
+    }
     if (authStatus !== 'authenticated') return;
     setLoading(true);
     setLoadError('');
@@ -71,15 +79,15 @@ export default function Referral() {
     } finally {
       setLoading(false);
     }
-  }, [authStatus]);
+  }, [authStatus, isBrowserDemo]);
 
   useEffect(() => {
-    if (authStatus !== 'authenticated') return undefined;
+    if (!canUseReferral) return undefined;
     const id = setTimeout(() => {
       loadOverview();
     }, 0);
     return () => clearTimeout(id);
-  }, [authStatus, loadOverview]);
+  }, [canUseReferral, loadOverview]);
 
   const referralCode = overview?.referralCode || user?.referralCode || '';
   const referralLink = overview?.referralLink || '';
@@ -224,9 +232,15 @@ export default function Referral() {
         </p>
       </section>
 
-      {authStatus !== 'authenticated' && (
+      {!canUseReferral && (
         <div className="referral-feedback-err" role="alert">
           Open this Mini App inside Telegram to access your referral code and link.
+        </div>
+      )}
+
+      {isBrowserDemo && (
+        <div className="referral-section-desc" role="note" style={{ textAlign: 'center' }}>
+          Browser Demo: referral codes and links are simulated locally and do not create database records.
         </div>
       )}
 
@@ -388,13 +402,13 @@ export default function Referral() {
                 setApplyError('');
                 setApplySuccess('');
               }}
-              disabled={applying || authStatus !== 'authenticated'}
+              disabled={applying || !canUseReferral}
               aria-label="Enter referral code"
             />
             <button
               type="submit"
               className="btn btn-primary referral-apply-btn"
-              disabled={applying || authStatus !== 'authenticated' || !codeInput.trim()}
+              disabled={applying || !canUseReferral || !codeInput.trim()}
             >
               {applying ? 'Applying...' : 'Apply Code'}
             </button>

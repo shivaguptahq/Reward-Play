@@ -79,13 +79,13 @@ function renderSourceIcon(source) {
 
 export default function Wallet() {
   const nav = useNavigate();
-  const { balance, state, authStatus, refreshBalance, refreshTransactions } = useRewards();
+  const { balance, state, authStatus, isBrowserDemo, refreshBalance, refreshTransactions } = useRewards();
 
   useEffect(() => {
-    if (authStatus !== 'authenticated') return;
+    if (!isBrowserDemo && authStatus !== 'authenticated') return;
     refreshBalance();
     refreshTransactions();
-  }, [authStatus, refreshBalance, refreshTransactions]);
+  }, [authStatus, isBrowserDemo, refreshBalance, refreshTransactions]);
 
   const earnings = (Array.isArray(state.transactions) ? state.transactions : [])
     .filter((t) => t && (t.type === 'earn' || t.source === 'transfer_out'))

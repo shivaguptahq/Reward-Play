@@ -31,7 +31,7 @@ export default function WithdrawPage({
   topLogoAlt = '',
 }) {
   const nav = useNavigate();
-  const { balance, submitWithdrawal } = useRewards();
+  const { balance, isBrowserDemo, submitWithdrawal } = useRewards();
   const isSubmittingRef = useRef(false);
 
   const [destination, setDestination] = useState('');
@@ -96,6 +96,11 @@ export default function WithdrawPage({
     e.preventDefault();
     setSubmitAttempted(true);
     setSubmitError('');
+
+    if (isBrowserDemo) {
+      setSubmitError('Withdrawals are available only in Telegram Mode.');
+      return;
+    }
 
     if (!isFormValid || isSubmittingRef.current || submitting) {
       return;
@@ -179,6 +184,12 @@ export default function WithdrawPage({
             </div>
           </section>
 
+          {isBrowserDemo && (
+            <div className="withdraw-demo-notice" role="alert">
+              Withdrawals are available only in Telegram Mode.
+            </div>
+          )}
+
           <form className="withdraw-form" onSubmit={handleSubmit} noValidate>
             {needsDestination && (
               <div className="withdraw-field">
@@ -245,7 +256,7 @@ export default function WithdrawPage({
             <button
               type="submit"
               className="btn btn-primary withdraw-submit-btn"
-              disabled={!isFormValid || submitting}
+              disabled={isBrowserDemo || !isFormValid || submitting}
             >
               {submitLabel}
             </button>

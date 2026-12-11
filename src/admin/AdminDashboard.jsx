@@ -41,7 +41,7 @@ function formatDateTime(value) {
 
 export default function AdminDashboard() {
   const nav = useNavigate();
-  const { authStatus } = useRewards();
+  const { authStatus, isBrowserDemo } = useRewards();
 
   const [tab, setTab] = useState('overview');
   const [loading, setLoading] = useState(true);
@@ -74,6 +74,11 @@ export default function AdminDashboard() {
   const [rejectModalError, setRejectModalError] = useState('');
 
   const loadStats = useCallback(async () => {
+    if (isBrowserDemo) {
+      setLoading(false);
+      setAccessError('Admin Dashboard is only available in Telegram Mode.');
+      return;
+    }
     setLoading(true);
     setAccessError('');
     try {
@@ -86,7 +91,7 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isBrowserDemo]);
 
   const loadUsers = useCallback(async (q = searchQuery, page = usersPage) => {
     try {

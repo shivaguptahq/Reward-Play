@@ -6,6 +6,16 @@ import {
   getSnakeDiamondReward,
 } from '../config/tasks.js';
 import { useRewards } from '../context/RewardContext.jsx';
+import {
+  browserClaimDailyChest,
+  browserCompleteSnakeSession,
+  browserCreditWatchedAd,
+  browserGetTasksState,
+  browserRecordSnakeDiamond,
+  browserSaveTasksState,
+  browserStartSnakeSession,
+  browserVerifyLinkReward,
+} from '../services/browserService.js';
 
 function getUtcCalendarDay(date = new Date()) {
   const safe = date instanceof Date ? date : new Date(date);
@@ -277,11 +287,31 @@ export function getTaskViewModel(task, entry, now) {
   return { group: 1, status: 'action', progress: 0, done: false };
 }
 
+function readModeTasksStorage(isBrowserDemo) {
+  if (isBrowserDemo) {
+    return {
+      ok: true,
+      missing: false,
+      migrated: false,
+      state: browserGetTasksState(),
+    };
+  }
+  return readTasksStorage();
+}
+
+function writeModeTasksStorage(tasksState, isBrowserDemo) {
+  if (isBrowserDemo) {
+    browserSaveTasksState(tasksState);
+    return;
+  }
+  writeTasksStorage(tasksState);
+}
+
 export function useTasks() {
-  const { authStatus, syncServerBalance } = useRewards();
+  const { authStatus, isBrowserDemo, syncServerBalance } = useRewards();
 
   const [taskState, setTaskState] = useState(() => {
-    const initial = readTasksStorage();
+    const initial = readModeTasksStorage(isBrowserDemo);
     const evaluated = evaluateLinkVerifications(initial.state, TASKS_CONFIG, {
       now: Date.now(),
       isReturnEvent: true,
@@ -305,7 +335,7 @@ export function useTasks() {
       initial.missing ||
       (evaluated.newlyVerified.length === 0 && evaluated.nextState)
     ) {
-      writeTasksStorage(startState);
+      writeModeTasksStorage(startState, isBrowserDemo);
     }
     return startState;
   });
@@ -322,6 +352,12 @@ export function useTasks() {
   const snakeQueueRef = useRef(Promise.resolve());
 
   const syncTasksFromServer = useCallback(async () => {
+    if (isBrowserDemo) {
+      const localBrowser = browserGetTasksState();
+      setAdVerificationConfigured(true);
+      setTaskState(localBrowser);
+      return;
+    }
     if (authStatus !== 'authenticated') return;
     const today = getUtcCalendarDay();
     try {
@@ -367,21 +403,21 @@ export function useTasks() {
     } catch {
       // Keep local view gracefully on transient failure
     }
-  }, [authStatus]);
+  }, [authStatus, isBrowserDemo]);
 
   useEffect(() => {
-    if (authStatus !== 'authenticated') return undefined;
+    if (!isBrowserDemo && authStatus !== 'authenticated') return undefined;
     queueMicrotask(() => {
       syncTasksFromServer();
     });
     return undefined;
-  }, [authStatus, syncTasksFromServer]);
+  }, [authStatus, isBrowserDemo, syncTasksFromServer]);
 
   const creditVerifiedLinks = useCallback(
     async (evaluatedState, newlyVerified) => {
       if (!newlyVerified || newlyVerified.length === 0 || isClaimingRef.current) {
         if (evaluatedState) {
-          writeTasksStorage(evaluatedState);
+          writeModeTasksStorage(evaluatedState, isBrowserDemo);
           setTaskState(evaluatedState);
         }
         return false;
@@ -390,7 +426,7 @@ export function useTasks() {
       isClaimingRef.current = true;
       try {
         const today = getUtcCalendarDay();
-        const persisted = readTasksStorage().state;
+        const persisted = readModeTasksStorage(isBrowserDemo).state;
         const nextTasks = { ...persisted.tasks };
         let anyVerified = false;
 
@@ -401,6 +437,23 @@ export function useTasks() {
             latestEntry.rewardClaimed ||
             (sid && claimedSessionIdsRef.current.has(sid))
           ) {
+            continue;
+          }
+
+          if (isBrowserDemo) {
+            if (sid) claimedSessionIdsRef.current.add(sid);
+            const demoRes = browserVerifyLinkReward(task, {
+              ...latestEntry,
+              ...entry,
+            });
+            if (demoRes && demoRes.ok) {
+              nextTasks[task.id] = demoRes.taskState.tasks[task.id];
+              anyVerified = true;
+              syncServerBalance(demoRes.balance, {
+                balanceUnits: demoRes.balanceUnits,
+                refreshHistory: true,
+              });
+            }
             continue;
           }
 
@@ -456,9 +509,9 @@ export function useTasks() {
           chest: syncChestWithTasks(persisted.chest, finalState, today),
         };
 
-        writeTasksStorage(finalState);
+        writeModeTasksStorage(finalState, isBrowserDemo);
         setTaskState(finalState);
-        if (anyVerified) {
+        if (anyVerified && !isBrowserDemo) {
           syncTasksFromServer();
         }
         return anyVerified;
@@ -466,14 +519,14 @@ export function useTasks() {
         isClaimingRef.current = false;
       }
     },
-    [authStatus, syncServerBalance, syncTasksFromServer]
+    [authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
   );
 
   const runVerificationCheck = useCallback(
     ({ isReturnEvent = false, trustedSignal = null } = {}) => {
       const currentNow = Date.now();
       setNow(currentNow);
-      const read = readTasksStorage();
+      const read = readModeTasksStorage(isBrowserDemo);
       const baseState = read.state;
 
       const { nextState, newlyVerified } = evaluateLinkVerifications(
@@ -497,28 +550,28 @@ export function useTasks() {
       if (newlyVerified.length > 0 && nextState) {
         creditVerifiedLinks(nextState, newlyVerified);
       } else if (nextState) {
-        writeTasksStorage(nextState);
+        writeModeTasksStorage(nextState, isBrowserDemo);
         setTaskState(nextState);
       } else {
         setTaskState(baseState);
       }
     },
-    [creditVerifiedLinks]
+    [creditVerifiedLinks, isBrowserDemo]
   );
 
   const markAway = useCallback(() => {
     const currentNow = Date.now();
-    const read = readTasksStorage();
+    const read = readModeTasksStorage(isBrowserDemo);
     const updated = markActiveVerificationsAway(
       read.state,
       TASKS_CONFIG,
       currentNow
     );
     if (updated) {
-      writeTasksStorage(updated);
+      writeModeTasksStorage(updated, isBrowserDemo);
       setTaskState(updated);
     }
-  }, []);
+  }, [isBrowserDemo]);
 
   useEffect(() => {
     let active = true;
@@ -616,10 +669,10 @@ export function useTasks() {
       const currentNow = Date.now();
       setNow(currentNow);
 
-      const read = readTasksStorage();
+      const read = readModeTasksStorage(isBrowserDemo);
       const today = getUtcCalendarDay(new Date(currentNow));
       if (TASK_RESET === 'daily' && read.state.date !== today) {
-        writeTasksStorage(read.state);
+        writeModeTasksStorage(read.state, isBrowserDemo);
         setTaskState(read.state);
         return;
       }
@@ -638,13 +691,13 @@ export function useTasks() {
       });
 
       if (nextState) {
-        writeTasksStorage(nextState);
+        writeModeTasksStorage(nextState, isBrowserDemo);
         setTaskState(nextState);
       }
     }, 1000);
 
     return () => clearInterval(id);
-  }, [hasVerifyingLink]);
+  }, [hasVerifyingLink, isBrowserDemo]);
 
   const startLinkTask = useCallback(
     (task) => {
@@ -652,11 +705,17 @@ export function useTasks() {
       setNow(currentNow);
       const started = startLinkVerification(task, {
         now: currentNow,
-        readState: () => readTasksStorage().state,
-        writeState: writeTasksStorage,
+        readState: () => readModeTasksStorage(isBrowserDemo).state,
+        writeState: (next) => writeModeTasksStorage(next, isBrowserDemo),
+        skipMirrorKeys: isBrowserDemo,
         onStateChange: setTaskState,
       });
-      if (started?.started && started.session && authStatus === 'authenticated') {
+      if (
+        !isBrowserDemo &&
+        started?.started &&
+        started.session &&
+        authStatus === 'authenticated'
+      ) {
         apiTasksLinkStart(
           task.id,
           started.session.sessionId,
@@ -665,7 +724,7 @@ export function useTasks() {
       }
       return started;
     },
-    [authStatus]
+    [authStatus, isBrowserDemo]
   );
 
   const verifyLinkTask = useCallback(
@@ -681,6 +740,49 @@ export function useTasks() {
     async (task) => {
       if (!task || task.type !== 'ad' || isWatchingRef.current) return false;
       setAdError('');
+
+      if (isBrowserDemo) {
+        const initialRead = readModeTasksStorage(true);
+        const initialEntry = initialRead.state.tasks[task.id] || { watched: 0 };
+        if (initialEntry.watched >= task.maxPerDay) {
+          setTaskState(initialRead.state);
+          return false;
+        }
+
+        isWatchingRef.current = true;
+        setIsWatchingAd(true);
+        try {
+          // Real Adsgram SDK execution — NEVER uses fake timers or bypassed ad completion
+          const res = await showRewardedAd();
+          if (!res || res.completed !== true) {
+            if (res?.unavailable) {
+              setAdError('Rewarded ad provider SDK is not configured.');
+            }
+            return false;
+          }
+
+          const demoRes = browserCreditWatchedAd(
+            task,
+            `demo_ad_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+          );
+          if (!demoRes || !demoRes.ok) {
+            setAdError(demoRes?.message || 'Unable to credit local demo ad reward.');
+            return false;
+          }
+          setTaskState(demoRes.taskState);
+          syncServerBalance(demoRes.balance, {
+            balanceUnits: demoRes.balanceUnits,
+            refreshHistory: true,
+          });
+          return true;
+        } catch (err) {
+          setAdError(err?.message || 'Unable to complete rewarded ad view.');
+          return false;
+        } finally {
+          isWatchingRef.current = false;
+          setIsWatchingAd(false);
+        }
+      }
 
       if (authStatus !== 'authenticated') {
         setAdError('Open inside Telegram to watch rewarded ads.');
@@ -752,12 +854,19 @@ export function useTasks() {
         setIsWatchingAd(false);
       }
     },
-    [adVerificationConfigured, authStatus, syncServerBalance, syncTasksFromServer]
+    [adVerificationConfigured, authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
   );
 
   const startSnakeSession = useCallback(
     (snakeTask, sessionId) => {
       if (!snakeTask) return null;
+
+      if (isBrowserDemo) {
+        const demoStarted = browserStartSnakeSession(snakeTask, sessionId);
+        setTaskState(demoStarted.taskState);
+        return demoStarted.fresh;
+      }
+
       const read = readTasksStorage();
       const fresh = createFreshSnakeSession(Date.now(), sessionId);
 
@@ -778,7 +887,7 @@ export function useTasks() {
       }
       return fresh;
     },
-    [authStatus]
+    [authStatus, isBrowserDemo]
   );
 
   const recordSnakeDiamond = useCallback(
@@ -786,6 +895,24 @@ export function useTasks() {
       if (!snakeTask || snakeLockRef.current) {
         return { credited: false, eaten: 0, rewardTenths: 0, nextRewardTenths: 1 };
       }
+
+      if (isBrowserDemo) {
+        snakeLockRef.current = true;
+        try {
+          const demoRes = browserRecordSnakeDiamond(snakeTask, sessionKey);
+          if (demoRes.credited && demoRes.taskState) {
+            setTaskState(demoRes.taskState);
+            syncServerBalance(demoRes.balance, {
+              balanceUnits: demoRes.balanceUnits,
+              refreshHistory: true,
+            });
+          }
+          return demoRes;
+        } finally {
+          snakeLockRef.current = false;
+        }
+      }
+
       if (authStatus !== 'authenticated') {
         return { credited: false, eaten: 0, rewardTenths: 0, nextRewardTenths: 1 };
       }
@@ -840,11 +967,18 @@ export function useTasks() {
         snakeLockRef.current = false;
       }
     },
-    [authStatus, syncServerBalance]
+    [authStatus, isBrowserDemo, syncServerBalance]
   );
 
   const completeSnakeSession = useCallback((snakeTask, sessionKey, status = 'gameover') => {
     if (!snakeTask) return false;
+
+    if (isBrowserDemo) {
+      const nextState = browserCompleteSnakeSession(snakeTask, sessionKey, status);
+      setTaskState(nextState);
+      return true;
+    }
+
     const read = readTasksStorage();
     const existing = read.state.tasks[snakeTask.id];
     const targetSession =
@@ -863,10 +997,28 @@ export function useTasks() {
     writeTasksStorage(nextState);
     setTaskState(nextState);
     return true;
-  }, []);
+  }, [isBrowserDemo]);
 
   const claimDailyChest = useCallback(async () => {
-    if (isClaimingChestRef.current || authStatus !== 'authenticated') return false;
+    if (isClaimingChestRef.current) return false;
+
+    if (isBrowserDemo) {
+      isClaimingChestRef.current = true;
+      try {
+        const demoRes = browserClaimDailyChest();
+        if (!demoRes || !demoRes.ok) return false;
+        setTaskState(demoRes.taskState);
+        syncServerBalance(demoRes.balance, {
+          balanceUnits: demoRes.balanceUnits,
+          refreshHistory: true,
+        });
+        return true;
+      } finally {
+        isClaimingChestRef.current = false;
+      }
+    }
+
+    if (authStatus !== 'authenticated') return false;
     isClaimingChestRef.current = true;
 
     try {
@@ -897,7 +1049,7 @@ export function useTasks() {
     } finally {
       isClaimingChestRef.current = false;
     }
-  }, [authStatus, syncServerBalance]);
+  }, [authStatus, isBrowserDemo, syncServerBalance]);
 
   const sortedTasks = [...TASKS_CONFIG]
     .map((task, idx) => {

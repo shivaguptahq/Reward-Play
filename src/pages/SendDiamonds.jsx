@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiLookupWalletRecipient } from '../services/api.js';
+import { browserLookupDemoRecipient } from '../services/browserService.js';
 import diamondImg from '../images/diamond-logo-2-Photoroom.png';
 import './WalletTransfer.css';
 
@@ -36,7 +37,7 @@ function createIdempotencyKey() {
 
 export default function SendDiamonds() {
   const nav = useNavigate();
-  const { balance, user, authStatus, transferDiamonds } = useRewards();
+  const { balance, user, authStatus, isBrowserDemo, transferDiamonds } = useRewards();
 
   const [recipientIdInput, setRecipientIdInput] = useState('');
   const [amountInput, setAmountInput] = useState('');
@@ -89,10 +90,34 @@ export default function SendDiamonds() {
     amountError = 'Transfer amount exceeds available balance';
   }
 
-  // Debounced server lookup whenever recipient format is valid and user is authenticated
+  const canTransferSession = authStatus === 'authenticated' || isBrowserDemo;
+
+  // Debounced server lookup (Telegram) or local format validation (Browser Demo)
   useEffect(() => {
-    if (authStatus !== 'authenticated' || recipientFormatError) {
+    if (!canTransferSession || recipientFormatError) {
       return undefined;
+    }
+
+    if (isBrowserDemo) {
+      const demoTimer = setTimeout(() => {
+        const res = browserLookupDemoRecipient(trimmedRecipientId);
+        setLookupState(
+          res && res.ok
+            ? {
+                status: 'valid',
+                recipient: res.recipient,
+                error: '',
+                checkedId: trimmedRecipientId,
+              }
+            : {
+                status: 'error',
+                recipient: null,
+                error: res?.message || 'Invalid recipient wallet ID.',
+                checkedId: trimmedRecipientId,
+              }
+        );
+      }, 0);
+      return () => clearTimeout(demoTimer);
     }
 
     const seq = ++lookupSeqRef.current;
@@ -124,7 +149,7 @@ export default function SendDiamonds() {
     }, 320);
 
     return () => clearTimeout(timer);
-  }, [authStatus, recipientFormatError, trimmedRecipientId]);
+  }, [canTransferSession, isBrowserDemo, recipientFormatError, trimmedRecipientId]);
 
   useEffect(() => {
     if (!confirmOpen) return undefined;
@@ -179,7 +204,7 @@ export default function SendDiamonds() {
     setSubmitAttempted(true);
     setConfirmError('');
 
-    if (authStatus !== 'authenticated') {
+    if (!canTransferSession) {
       setConfirmError('Open this app inside Telegram to transfer diamonds.');
       return;
     }
@@ -190,27 +215,47 @@ export default function SendDiamonds() {
       : null;
 
     if (!recipient) {
-      setVerifyingBeforeModal(true);
-      try {
-        setLookupState({ status: 'loading', recipient: null, error: '', checkedId: trimmedRecipientId });
-        const res = await apiLookupWalletRecipient(trimmedRecipientId);
-        recipient = res.recipient;
+      if (isBrowserDemo) {
+        const demoLookup = browserLookupDemoRecipient(trimmedRecipientId);
+        if (!demoLookup || !demoLookup.ok) {
+          setLookupState({
+            status: 'error',
+            recipient: null,
+            error: demoLookup?.message || 'Invalid recipient wallet ID.',
+            checkedId: trimmedRecipientId,
+          });
+          return;
+        }
+        recipient = demoLookup.recipient;
         setLookupState({
           status: 'valid',
           recipient,
           error: '',
           checkedId: trimmedRecipientId,
         });
-      } catch (err) {
-        setLookupState({
-          status: 'error',
-          recipient: null,
-          error: err?.message || 'Recipient wallet ID does not exist.',
-          checkedId: trimmedRecipientId,
-        });
-        return;
-      } finally {
-        setVerifyingBeforeModal(false);
+      } else {
+        setVerifyingBeforeModal(true);
+        try {
+          setLookupState({ status: 'loading', recipient: null, error: '', checkedId: trimmedRecipientId });
+          const res = await apiLookupWalletRecipient(trimmedRecipientId);
+          recipient = res.recipient;
+          setLookupState({
+            status: 'valid',
+            recipient,
+            error: '',
+            checkedId: trimmedRecipientId,
+          });
+        } catch (err) {
+          setLookupState({
+            status: 'error',
+            recipient: null,
+            error: err?.message || 'Recipient wallet ID does not exist.',
+            checkedId: trimmedRecipientId,
+          });
+          return;
+        } finally {
+          setVerifyingBeforeModal(false);
+        }
       }
     }
 
@@ -265,7 +310,7 @@ export default function SendDiamonds() {
   const showAmountError = (touched.amount || submitAttempted) && Boolean(amountError);
 
   const canOpenConfirm =
-    authStatus === 'authenticated' &&
+    canTransferSession &&
     !recipientFormatError &&
     !amountError &&
     lookupState.status !== 'error' &&
@@ -337,6 +382,11 @@ export default function SendDiamonds() {
           </section>
 
           <form className="transfer-form" onSubmit={handlePrepareSend} noValidate>
+            {isBrowserDemo && (
+              <div className="transfer-helper-text" role="note" style={{ marginBottom: 4 }}>
+                Browser Demo: Transfers update your local browser balance only and are not real financial transfers.
+              </div>
+            )}
             <div className="transfer-field">
               <label className="transfer-label" htmlFor="send-recipient-id">
                 Recipient Wallet Address

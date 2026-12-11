@@ -1,4 +1,5 @@
 import { getTelegramInitData } from './auth.js';
+import { isBrowserMode } from './environment.js';
 
 const inFlightGets = new Map();
 
@@ -13,6 +14,17 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest(path, { method = 'GET', body = null, dedupe = false } = {}) {
+  // Central API isolation guard: Browser Demo Mode must never contact production D1 APIs
+  if (isBrowserMode()) {
+    throw new ApiError(
+      `Blocked API call (${path}) in Browser Demo Mode.`,
+      {
+        status: 403,
+        code: 'BROWSER_MODE_API_BLOCKED',
+      }
+    );
+  }
+
   const dedupeKey = dedupe && method === 'GET' ? path : null;
   if (dedupeKey && inFlightGets.has(dedupeKey)) {
     return inFlightGets.get(dedupeKey);

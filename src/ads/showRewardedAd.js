@@ -1,5 +1,20 @@
 // Rewarded ad runner: never fabricates ad views with a local timer.
-// Integrates with Telegram Mini App Adsgram SDK when VITE_ADSGRAM_BLOCK_ID + window.Adsgram are loaded.
+// Integrates with the official Adsgram SDK when supported (VITE_ADSGRAM_BLOCK_ID + window.Adsgram).
+
+export function getAdsgramBlockId() {
+  return typeof import.meta !== 'undefined' && import.meta.env
+    ? String(import.meta.env.VITE_ADSGRAM_BLOCK_ID || '').trim()
+    : '';
+}
+
+export function isAdsgramSupported() {
+  return Boolean(
+    getAdsgramBlockId() &&
+      typeof window !== 'undefined' &&
+      window.Adsgram &&
+      typeof window.Adsgram.init === 'function'
+  );
+}
 
 function showAdStatusDialog(title, message) {
   return new Promise((resolve) => {
@@ -93,10 +108,7 @@ function showAdStatusDialog(title, message) {
 }
 
 export async function showRewardedAd() {
-  const blockId =
-    typeof import.meta !== 'undefined' && import.meta.env
-      ? String(import.meta.env.VITE_ADSGRAM_BLOCK_ID || '').trim()
-      : '';
+  const blockId = getAdsgramBlockId();
 
   const adsgramSdk =
     typeof window !== 'undefined' && window.Adsgram && typeof window.Adsgram.init === 'function'

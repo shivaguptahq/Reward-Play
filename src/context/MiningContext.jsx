@@ -6,6 +6,12 @@ import {
   apiMiningStatus,
   apiMiningUpgrade,
 } from '../services/api.js';
+import {
+  browserClaimMining,
+  browserGetMiningStatus,
+  browserStartMining,
+  browserUpgradeMining,
+} from '../services/browserService.js';
 
 export const MINING_STORAGE_KEY = 'rp_mining';
 export const MINING_RATE = 0.5; // diamonds per 4 hours (base rate at level 1)
@@ -95,7 +101,7 @@ function computeSessionSnapshot(session, now = Date.now()) {
 }
 
 export function MiningProvider({ children }) {
-  const { authStatus, syncServerBalance } = useRewards();
+  const { authStatus, isBrowserDemo, syncServerBalance } = useRewards();
   const [snapshot, setSnapshot] = useState(() =>
     computeSessionSnapshot(createDefaultSession(1, null), Date.now())
   );
@@ -110,6 +116,13 @@ export function MiningProvider({ children }) {
   }, []);
 
   const refreshMiningStatus = useCallback(async () => {
+    if (isBrowserDemo) {
+      const res = browserGetMiningStatus(Date.now());
+      if (res && res.ok && res.mining) {
+        setSnapshot(computeSessionSnapshot(res.mining, Date.now()));
+      }
+      return;
+    }
     if (authStatus !== 'authenticated') return;
     try {
       const res = await apiMiningStatus();
@@ -119,15 +132,15 @@ export function MiningProvider({ children }) {
     } catch {
       // Preserve current snapshot on transient error
     }
-  }, [authStatus]);
+  }, [authStatus, isBrowserDemo]);
 
   useEffect(() => {
-    if (authStatus !== 'authenticated') return undefined;
+    if (!isBrowserDemo && authStatus !== 'authenticated') return undefined;
     queueMicrotask(() => {
       refreshMiningStatus();
     });
     return undefined;
-  }, [authStatus, refreshMiningStatus]);
+  }, [authStatus, isBrowserDemo, refreshMiningStatus]);
 
   // Single 1-second UI tick only while active mining is in progress
   useEffect(() => {
@@ -169,7 +182,7 @@ export function MiningProvider({ children }) {
   }, [syncFromTimestamps]);
 
   const startMining = useCallback(async () => {
-    if (authStatus !== 'authenticated' || startingRef.current) return false;
+    if ((!isBrowserDemo && authStatus !== 'authenticated') || startingRef.current) return false;
     if (snapshot.status === 'mining' || (snapshot.status === 'completed' && !snapshot.claimed)) {
       return false;
     }
@@ -177,7 +190,7 @@ export function MiningProvider({ children }) {
     startingRef.current = true;
     setMiningBusy(true);
     try {
-      const res = await apiMiningStart();
+      const res = isBrowserDemo ? browserStartMining(Date.now()) : await apiMiningStart();
       if (res && res.ok && res.mining) {
         setSnapshot(computeSessionSnapshot(res.mining, Date.now()));
         return true;
@@ -189,10 +202,10 @@ export function MiningProvider({ children }) {
       startingRef.current = false;
       setMiningBusy(false);
     }
-  }, [authStatus, snapshot.status, snapshot.claimed]);
+  }, [authStatus, isBrowserDemo, snapshot.status, snapshot.claimed]);
 
   const claimReward = useCallback(async () => {
-    if (authStatus !== 'authenticated') {
+    if (!isBrowserDemo && authStatus !== 'authenticated') {
       return { success: false, reason: 'unauthenticated' };
     }
     if (claimingRef.current) return { success: false, reason: 'busy' };
@@ -200,6 +213,22 @@ export function MiningProvider({ children }) {
     setMiningBusy(true);
 
     try {
+      if (isBrowserDemo) {
+        const res = browserClaimMining(Date.now());
+        if (res && res.ok) {
+          if (res.mining) {
+            setSnapshot(computeSessionSnapshot(res.mining, Date.now()));
+          }
+          await syncServerBalance(res.balance, {
+            balanceUnits: res.balanceUnits,
+            refreshHistory: true,
+          });
+          return { success: true, credited: res.credited };
+        }
+        await refreshMiningStatus();
+        return { success: false, reason: res?.error || 'claim_failed', message: res?.message };
+      }
+
       const res = await apiMiningClaim();
       if (res && res.ok) {
         if (res.mining) {
@@ -216,13 +245,32 @@ export function MiningProvider({ children }) {
       claimingRef.current = false;
       setMiningBusy(false);
     }
-  }, [authStatus, refreshMiningStatus, syncServerBalance]);
+  }, [authStatus, isBrowserDemo, refreshMiningStatus, syncServerBalance]);
 
   const upgradeMining = useCallback(async () => {
-    if (authStatus !== 'authenticated') {
+    if (!isBrowserDemo && authStatus !== 'authenticated') {
       return { success: false, reason: 'unauthenticated' };
     }
     try {
+      if (isBrowserDemo) {
+        const res = browserUpgradeMining(Date.now());
+        if (res && res.ok) {
+          await syncServerBalance(res.balance, {
+            balanceUnits: res.balanceUnits,
+            refreshHistory: true,
+          });
+          setSnapshot((prev) =>
+            computeSessionSnapshot({ ...prev, miningLevel: res.miningLevel }, Date.now())
+          );
+          return { success: true };
+        }
+        return {
+          success: false,
+          reason:
+            res?.error === 'INSUFFICIENT_BALANCE' ? 'insufficient' : res?.error || 'upgrade_failed',
+        };
+      }
+
       const res = await apiMiningUpgrade();
       if (res && res.ok) {
         syncServerBalance(res.balance, { refreshHistory: true });
@@ -238,7 +286,7 @@ export function MiningProvider({ children }) {
         reason: err?.code === 'INSUFFICIENT_BALANCE' ? 'insufficient' : err?.code || 'upgrade_failed',
       };
     }
-  }, [authStatus, syncServerBalance]);
+  }, [authStatus, isBrowserDemo, syncServerBalance]);
 
   const effectiveRatePer4h = getEffectiveRatePer4Hours(
     snapshot.miningRate || MINING_RATE,

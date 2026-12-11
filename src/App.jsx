@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { RewardProvider } from './context/RewardContext.jsx';
+import { RewardProvider, useRewards } from './context/RewardContext.jsx';
 import { MiningProvider } from './context/MiningContext.jsx';
 import BottomNav from './components/layout/BottomNav.jsx';
 import Home from './pages/Home.jsx';
@@ -21,12 +21,23 @@ import Referral from './pages/Referral.jsx';
 
 const AdminDashboard = lazy(() => import('./admin/AdminDashboard.jsx'));
 
+export function BrowserDemoBadge() {
+  const { isBrowserDemo } = useRewards();
+  if (!isBrowserDemo) return null;
+  return (
+    <div className="browser-demo-bar" role="status" aria-label="Browser Demo Mode">
+      <span className="browser-demo-pill">Browser Demo • LocalStorage</span>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <RewardProvider>
       <MiningProvider>
         <BrowserRouter>
           <div className="app-shell">
+            <BrowserDemoBadge />
             <main className="main-content">
               <Routes>
                 <Route path="/" element={<Home />} />

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 export default function Profile() {
   const nav = useNavigate();
-  const { state, user, balance } = useRewards();
+  const { state, user, balance, isBrowserDemo } = useRewards();
   const displayName = user?.firstName || 'Miner';
   const displayId = user?.uniqueId || 'Not authenticated';
 
@@ -51,7 +51,7 @@ export default function Profile() {
         </div>
       </div>
 
-      {user?.isAdmin && (
+      {!isBrowserDemo && user?.isAdmin && (
         <button
           type="button"
           className="btn btn-primary"

@@ -6,11 +6,16 @@ const CHOICES = ['rock', 'paper', 'scissors'];
 const beats = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
 
 export default function Games() {
-  const { addReward } = useRewards();
+  const { addReward, state } = useRewards();
+  const savedRps = state.games?.rps;
   const [choice, setChoice] = useState(null);
   const [opp, setOpp] = useState(null);
   const [result, setResult] = useState(null);
-  const [score, setScore] = useState({ w: 0, l: 0, d: 0 });
+  const [score, setScore] = useState(() => ({
+    w: Number(savedRps?.wins || 0),
+    l: Number(savedRps?.losses || 0),
+    d: Number(savedRps?.draws || 0),
+  }));
 
   const play = (c) => {
     const o = CHOICES[Math.floor(Math.random() * 3)];

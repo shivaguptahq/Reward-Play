@@ -14,6 +14,21 @@ import {
   getTelegramStartParam,
   initTelegramWebApp,
 } from '../services/auth.js';
+import {
+  APP_MODES,
+  detectEnvironment,
+  markTelegramAuthRejected,
+} from '../services/environment.js';
+import {
+  browserApplyReferralCode,
+  browserBootstrap,
+  browserClaimCheckIn,
+  browserGetBalance,
+  browserGetTransactions,
+  browserRecordGameReward,
+  browserSaveSettings,
+  browserTransferDiamonds,
+} from '../services/browserService.js';
 
 const DAILY_LIMIT = 100;
 const SETTINGS_STORAGE_KEY = 'rp_settings_v1';
@@ -67,10 +82,13 @@ const defaultState = () => ({
 const RewardContext = createContext(null);
 
 export function RewardProvider({ children }) {
+  const [appMode, setAppMode] = useState(() => detectEnvironment().mode);
   const [state, setState] = useState(() => defaultState());
   const [user, setUser] = useState(null);
-  const [authStatus, setAuthStatus] = useState('loading'); // 'loading' | 'authenticated' | 'unauthenticated' | 'expired' | 'error'
+  const [authStatus, setAuthStatus] = useState('loading'); // 'loading' | 'authenticated' | 'browser_demo' | 'unauthenticated' | 'expired' | 'error'
   const [authError, setAuthError] = useState('');
+
+  const isBrowserDemo = appMode === APP_MODES.BROWSER;
 
   const isClaimingCheckInRef = useRef(false);
   const isSubmittingWithdrawRef = useRef(false);
@@ -79,22 +97,29 @@ export function RewardProvider({ children }) {
   const bootstrapInFlightRef = useRef(false);
 
   useEffect(() => {
+    if (isBrowserDemo) {
+      browserSaveSettings(state.settings);
+      return;
+    }
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings));
     } catch {
       // Ignore settings persistence error
     }
-  }, [state.settings]);
+  }, [isBrowserDemo, state.settings]);
 
-  const applyBootstrapPayload = useCallback((payload) => {
+  const applyBootstrapPayload = useCallback((payload, demoMode = false) => {
     if (!payload || !payload.ok || !payload.user) return;
     setUser(payload.user);
-    setAuthStatus('authenticated');
+    setAuthStatus(demoMode ? 'browser_demo' : 'authenticated');
     setAuthError('');
     setState((prev) => ({
       ...prev,
       balance: Number(payload.user.balance || 0),
       coins: Number(payload.user.coins || 0),
+      dailyEarned:
+        payload.dailyEarned !== undefined ? Number(payload.dailyEarned || 0) : prev.dailyEarned,
+      dailyDate: payload.dailyDate || prev.dailyDate,
       xp: Number(payload.user.xp || 0),
       level: Number(payload.user.level || 1),
       accountCreatedAt: payload.user.createdAt || prev.accountCreatedAt,
@@ -108,6 +133,8 @@ export function RewardProvider({ children }) {
           }
         : prev.checkIn,
       spin: payload.spin || prev.spin,
+      games: payload.games || prev.games,
+      settings: payload.settings || prev.settings,
       transactions: Array.isArray(payload.transactions)
         ? payload.transactions
         : prev.transactions,
@@ -119,10 +146,21 @@ export function RewardProvider({ children }) {
 
   const bootstrapAuth = useCallback(async () => {
     if (bootstrapInFlightRef.current) return null;
+    const envInfo = detectEnvironment();
+    setAppMode(envInfo.mode);
+
+    if (envInfo.mode === APP_MODES.BROWSER) {
+      markTelegramAuthRejected(false);
+      const demoPayload = browserBootstrap();
+      applyBootstrapPayload(demoPayload, true);
+      return demoPayload;
+    }
+
     initTelegramWebApp();
     const initData = getTelegramInitData();
 
     if (!initData) {
+      markTelegramAuthRejected(true);
       setUser(null);
       setAuthStatus('unauthenticated');
       setAuthError('Open this app inside Telegram to authenticate your account.');
@@ -134,9 +172,11 @@ export function RewardProvider({ children }) {
     try {
       const startParam = getTelegramStartParam();
       const payload = await apiBootstrapUser(initData, startParam);
-      applyBootstrapPayload(payload);
+      markTelegramAuthRejected(false);
+      applyBootstrapPayload(payload, false);
       return payload;
     } catch (err) {
+      markTelegramAuthRejected(true);
       if (err?.code === 'AUTH_EXPIRED') {
         setAuthStatus('expired');
         setAuthError('Telegram session expired. Please reopen the Mini App.');
@@ -176,6 +216,13 @@ export function RewardProvider({ children }) {
   }, [authStatus]);
 
   const refreshTransactions = useCallback(async (page = 1, limit = 50) => {
+    if (isBrowserDemo) {
+      const res = browserGetTransactions();
+      if (res && Array.isArray(res.transactions)) {
+        setState((s) => ({ ...s, transactions: res.transactions }));
+      }
+      return;
+    }
     if (authStatus !== 'authenticated') return;
     try {
       const res = await apiGetTransactions(page, limit);
@@ -185,9 +232,31 @@ export function RewardProvider({ children }) {
     } catch {
       // Preserve existing state on transient read failure
     }
-  }, [authStatus]);
+  }, [authStatus, isBrowserDemo]);
 
   const refreshBalance = useCallback(async () => {
+    if (isBrowserDemo) {
+      const res = browserGetBalance();
+      setState((s) => ({
+        ...s,
+        balance: Number(res.balance ?? 0),
+        coins: Number(res.coins ?? s.coins),
+        dailyEarned: Number(res.dailyEarned ?? s.dailyEarned),
+        dailyDate: res.dailyDate || s.dailyDate,
+      }));
+      setUser((u) =>
+        u
+          ? {
+              ...u,
+              balance: Number(res.balance ?? 0),
+              balanceUnits: res.balanceUnits,
+              coins: Number(res.coins ?? u.coins),
+              adsWatched: Number(res.adsWatched ?? u.adsWatched),
+            }
+          : u
+      );
+      return;
+    }
     if (authStatus !== 'authenticated') return;
     try {
       const res = await apiGetBalance();
@@ -216,7 +285,7 @@ export function RewardProvider({ children }) {
     } catch {
       // Ignore transient refresh failure
     }
-  }, [authStatus]);
+  }, [authStatus, isBrowserDemo]);
 
   const syncServerBalance = useCallback(
     (
@@ -237,16 +306,49 @@ export function RewardProvider({ children }) {
           u ? { ...u, balance: Number(nextBalance), balanceUnits: computedUnits } : u
         );
       }
+      if (isBrowserDemo) {
+        const balRes = browserGetBalance();
+        const txRes = browserGetTransactions();
+        setState((s) => ({
+          ...s,
+          dailyEarned: Number(balRes.dailyEarned ?? s.dailyEarned),
+          dailyDate: balRes.dailyDate || s.dailyDate,
+          ...(refreshHistory ? { transactions: txRes.transactions } : {}),
+        }));
+        setUser((u) =>
+          u ? { ...u, adsWatched: Number(balRes.adsWatched ?? u.adsWatched) } : u
+        );
+        return Promise.resolve();
+      }
       if (refreshHistory) {
         return refreshTransactions();
       }
       return Promise.resolve();
     },
-    [refreshTransactions]
+    [isBrowserDemo, refreshTransactions]
   );
 
   const claimCheckIn = useCallback(async () => {
     if (isClaimingCheckInRef.current) return { success: false, reason: 'busy' };
+
+    if (isBrowserDemo) {
+      isClaimingCheckInRef.current = true;
+      try {
+        const res = browserClaimCheckIn();
+        if (!res.ok) {
+          return { success: false, reason: res.error || 'claim_failed', message: res.message };
+        }
+        await syncServerBalance(res.balance, {
+          balanceUnits: res.balanceUnits,
+          checkInState: res.checkIn,
+          refreshHistory: true,
+        });
+        return { success: true, day: res.claimedDay, reward: res.reward };
+      } finally {
+        isClaimingCheckInRef.current = false;
+      }
+    }
+
     if (authStatus !== 'authenticated') {
       return { success: false, reason: 'unauthenticated' };
     }
@@ -264,10 +366,17 @@ export function RewardProvider({ children }) {
     } finally {
       isClaimingCheckInRef.current = false;
     }
-  }, [authStatus, syncServerBalance]);
+  }, [authStatus, isBrowserDemo, syncServerBalance]);
 
   const submitWithdrawal = useCallback(
     async ({ method, destination = '', diamonds }) => {
+      if (isBrowserDemo) {
+        return {
+          success: false,
+          reason: 'browser_demo_blocked',
+          message: 'Withdrawals are available only in Telegram Mode.',
+        };
+      }
       if (isSubmittingWithdrawRef.current) return { success: false, reason: 'busy' };
       if (authStatus !== 'authenticated') {
         return { success: false, reason: 'unauthenticated' };
@@ -302,12 +411,38 @@ export function RewardProvider({ children }) {
         isSubmittingWithdrawRef.current = false;
       }
     },
-    [authStatus, refreshTransactions]
+    [authStatus, isBrowserDemo, refreshTransactions]
   );
 
   const transferDiamonds = useCallback(
     async ({ recipientUniqueId, amount, idempotencyKey }) => {
       if (isTransferringRef.current) return { success: false, reason: 'busy' };
+
+      if (isBrowserDemo) {
+        isTransferringRef.current = true;
+        try {
+          const res = browserTransferDiamonds({
+            recipientUniqueId,
+            amount,
+            idempotencyKey,
+          });
+          if (!res.ok) {
+            return {
+              success: false,
+              reason: res.error || 'transfer_failed',
+              message: res.message,
+            };
+          }
+          await syncServerBalance(res.balance, {
+            balanceUnits: res.balanceUnits,
+            refreshHistory: true,
+          });
+          return { success: true, transfer: res };
+        } finally {
+          isTransferringRef.current = false;
+        }
+      }
+
       if (authStatus !== 'authenticated') {
         return {
           success: false,
@@ -338,12 +473,31 @@ export function RewardProvider({ children }) {
         isTransferringRef.current = false;
       }
     },
-    [authStatus, syncServerBalance]
+    [authStatus, isBrowserDemo, syncServerBalance]
   );
 
   const applyReferralCode = useCallback(
     async (referralCode) => {
       if (isApplyingReferralRef.current) return { success: false, reason: 'busy' };
+
+      if (isBrowserDemo) {
+        isApplyingReferralRef.current = true;
+        try {
+          const res = browserApplyReferralCode(referralCode);
+          if (!res.ok) {
+            return {
+              success: false,
+              reason: res.error || 'referral_apply_failed',
+              message: res.message,
+            };
+          }
+          setUser((u) => (u ? { ...u, hasReferrer: true } : u));
+          return { success: true, referral: res };
+        } finally {
+          isApplyingReferralRef.current = false;
+        }
+      }
+
       if (authStatus !== 'authenticated') {
         return {
           success: false,
@@ -368,11 +522,26 @@ export function RewardProvider({ children }) {
         isApplyingReferralRef.current = false;
       }
     },
-    [authStatus, refreshBalance, refreshTransactions]
+    [authStatus, isBrowserDemo, refreshBalance, refreshTransactions]
   );
 
-  // Kept for component API safety: frontend never mutates balances without backend approval
-  const addReward = useCallback(() => ({ success: false, reason: 'server_required' }), []);
+  // Telegram Mode NEVER mutates balances client-side; Browser Mode credits isolated LocalStorage demo wallet
+  const addReward = useCallback(
+    (amount, source = 'game', desc = 'Game Reward') => {
+      if (!isBrowserDemo) {
+        return { success: false, reason: 'server_required' };
+      }
+      const res = browserRecordGameReward(amount, source, desc);
+      if (res && res.success) {
+        syncServerBalance(res.balance, {
+          balanceUnits: res.balanceUnits,
+          refreshHistory: true,
+        });
+      }
+      return res;
+    },
+    [isBrowserDemo, syncServerBalance]
+  );
   const spendCoins = useCallback(() => ({ success: false, reason: 'server_required' }), []);
 
   const pushNotification = useCallback((title, body) => {
@@ -386,6 +555,8 @@ export function RewardProvider({ children }) {
   }, []);
 
   const value = {
+    appMode,
+    isBrowserDemo,
     state,
     setState,
     user,

@@ -8,7 +8,7 @@ import './WalletTransfer.css';
 
 export default function ReceiveDiamonds() {
   const nav = useNavigate();
-  const { user, authStatus } = useRewards();
+  const { user, authStatus, isBrowserDemo } = useRewards();
 
   const [copied, setCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
@@ -16,7 +16,8 @@ export default function ReceiveDiamonds() {
   const copyTimerRef = useRef(null);
 
   const uniqueId = typeof user?.uniqueId === 'string' ? user.uniqueId.trim() : '';
-  const hasValidWalletId = authStatus === 'authenticated' && uniqueId.length > 0;
+  const hasValidWalletId =
+    (authStatus === 'authenticated' || isBrowserDemo) && uniqueId.length > 0;
 
   useEffect(() => {
     return () => {
