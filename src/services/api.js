@@ -147,6 +147,11 @@ export const apiSnakeCollect = (sessionId, eventIndex, clientDate) =>
     method: 'POST',
     body: { sessionId, eventIndex, clientDate },
   });
+export const apiSnakeClaim = (sessionId, mode) =>
+  apiRequest('/api/games/snake/claim', {
+    method: 'POST',
+    body: { sessionId, mode },
+  });
 
 // Withdrawals endpoints
 export const apiWithdrawalsList = () => apiRequest('/api/withdrawals', { dedupe: true });

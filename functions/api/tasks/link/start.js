@@ -20,6 +20,9 @@ export async function onRequestPost(context) {
   }
 
   const meta = TASKS_META[taskId];
+  if (!meta || meta.enabled === false) {
+    return errorJson('TASK_DISABLED', 'This task is temporarily unavailable.', 410);
+  }
   const { db, tgUser } = auth;
   const now = Date.now();
   const rl = await checkRateLimit(db, `link_start:${tgUser.telegramId}`, 20, 60_000, now, {

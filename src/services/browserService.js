@@ -753,6 +753,15 @@ export function browserRecordSnakeDiamond(snakeTask, sessionKey, now = Date.now(
       ? existing
       : createFreshSnakeSession(now, sessionKey);
 
+  if (existing && (existing.claimedMode || hasProcessedKey(data, `snake_claim:${sessionKey}`))) {
+    return {
+      credited: false,
+      eaten: baseSession.currentGameDiamondsEaten,
+      rewardTenths: 0,
+      nextRewardTenths: getSnakeDiamondRewardTenths(baseSession.currentGameDiamondsEaten),
+    };
+  }
+
   const applied = applyDiamondEatenToSession(baseSession, now);
   const eventIndex = applied.session.currentGameDiamondsEaten;
   const snakeEventKey = `snake:${sessionKey}:${eventIndex}`;
@@ -765,12 +774,100 @@ export function browserRecordSnakeDiamond(snakeTask, sessionKey, now = Date.now(
     };
   }
 
-  // Tenths (0.1 = 100,000 units)
+  // Accumulate pending session units cleanly — paid out once at Game Over via browserClaimSnakeSession
   const rewardUnits = applied.earnedTenths * 100_000;
+  const prevPendingUnits = Number(baseSession.pendingRewardUnits || 0);
+  const nextPendingUnits = prevPendingUnits + rewardUnits;
+  const nextSession = {
+    ...applied.session,
+    pendingRewardUnits: nextPendingUnits,
+    claimedMode: null,
+  };
+
+  const nextTasks = {
+    ...data.tasks,
+    date: todayUtc,
+    [snakeTask.id]: nextSession,
+  };
+
+  const prevHigh = Number(data.games?.snake?.highScore || 0);
+  const next = saveBrowserState({
+    ...data,
+    tasks: nextTasks,
+    games: {
+      ...data.games,
+      snake: {
+        highScore: Math.max(prevHigh, eventIndex),
+        totalEaten: Number(data.games?.snake?.totalEaten || 0) + 1,
+      },
+    },
+    processedKeys: recordProcessedKey(data, snakeEventKey),
+  });
+
+  return {
+    credited: true,
+    eaten: nextSession.currentGameDiamondsEaten,
+    rewardTenths: applied.earnedTenths,
+    nextRewardTenths: applied.nextRewardTenths,
+    pendingTotalUnits: nextPendingUnits,
+    pendingTotal: fromBrowserUnits(nextPendingUnits),
+    session: nextSession,
+    balance: fromBrowserUnits(next.balanceUnits),
+    balanceUnits: next.balanceUnits,
+    dailyEarned: fromBrowserUnits(next.dailyEarnedUnits),
+    taskState: {
+      schemaVersion: 3,
+      date: todayUtc,
+      tasks: next.tasks,
+      chest: normalizeChestState(next.chest, todayUtc),
+    },
+  };
+}
+
+export function browserClaimSnakeSession(snakeTask, sessionKey, mode = 'normal', now = Date.now()) {
+  if (mode !== 'normal' && mode !== 'x2') {
+    return { ok: false, error: 'INVALID_CLAIM_MODE', message: 'Invalid claim mode.' };
+  }
+
+  const data = loadBrowserState(now);
+  const todayUtc = getUtcDay(now);
+  const claimKey = `snake_claim:${sessionKey}`;
+  if (hasProcessedKey(data, claimKey)) {
+    return { ok: false, error: 'ALREADY_CLAIMED', message: 'This Snake session was already claimed.' };
+  }
+
+  const existing = data.tasks?.[snakeTask.id];
+  if (!existing || existing.currentGameSessionId !== sessionKey) {
+    return { ok: false, error: 'SESSION_NOT_FOUND', message: 'Snake session not found.' };
+  }
+  if (existing.claimedMode) {
+    return { ok: false, error: 'ALREADY_CLAIMED', message: 'This Snake session was already claimed.' };
+  }
+
+  const eatenCount = Number(existing.currentGameDiamondsEaten || 0);
+  if (eatenCount <= 0) {
+    return { ok: false, error: 'NO_REWARD', message: 'No collected diamonds in this Snake session.' };
+  }
+
+  let recomputedUnits = 0;
+  const clamped = Math.min(eatenCount, 500);
+  for (let i = 0; i < clamped; i++) {
+    recomputedUnits += getSnakeDiamondRewardTenths(i) * 100_000;
+  }
+  const baseUnits = Math.min(
+    recomputedUnits,
+    Number(existing.pendingRewardUnits || 0) > 0 ? Number(existing.pendingRewardUnits) : recomputedUnits
+  );
+  const payoutUnits = mode === 'x2' ? baseUnits * 2 : baseUnits;
+  const payoutDiamonds = fromBrowserUnits(payoutUnits);
+
   const credited = creditLocalUnits(data, {
-    amountUnits: rewardUnits,
+    amountUnits: payoutUnits,
     source: 'game',
-    desc: `Snake Game Diamond #${eventIndex} [Demo]`,
+    desc:
+      mode === 'x2'
+        ? `Snake Game x2 Reward (${payoutDiamonds} diamonds) [Demo]`
+        : `Snake Game Reward (${payoutDiamonds} diamonds) [Demo]`,
     sessionKey,
     now,
   });
@@ -778,7 +875,12 @@ export function browserRecordSnakeDiamond(snakeTask, sessionKey, now = Date.now(
   const nextTasks = {
     ...credited.tasks,
     date: todayUtc,
-    [snakeTask.id]: applied.session,
+    [snakeTask.id]: {
+      ...existing,
+      currentGameStatus: 'claimed',
+      claimedMode: mode,
+      pendingRewardUnits: 0,
+    },
   };
   const nextChest = addChestEvent(
     credited.chest,
@@ -786,27 +888,20 @@ export function browserRecordSnakeDiamond(snakeTask, sessionKey, now = Date.now(
     todayUtc
   );
 
-  const prevHigh = Number(credited.games?.snake?.highScore || 0);
   const next = saveBrowserState({
     ...credited,
     tasks: nextTasks,
     chest: nextChest,
-    games: {
-      ...credited.games,
-      snake: {
-        highScore: Math.max(prevHigh, eventIndex),
-        totalEaten: Number(credited.games?.snake?.totalEaten || 0) + 1,
-      },
-    },
-    processedKeys: recordProcessedKey(credited, snakeEventKey),
+    processedKeys: recordProcessedKey(credited, claimKey),
   });
 
   return {
-    credited: true,
-    eaten: applied.session.currentGameDiamondsEaten,
-    rewardTenths: applied.earnedTenths,
-    nextRewardTenths: applied.nextRewardTenths,
-    session: applied.session,
+    ok: true,
+    sessionId: sessionKey,
+    mode,
+    baseReward: fromBrowserUnits(baseUnits),
+    payout: payoutDiamonds,
+    payoutUnits,
     balance: fromBrowserUnits(next.balanceUnits),
     balanceUnits: next.balanceUnits,
     dailyEarned: fromBrowserUnits(next.dailyEarnedUnits),
@@ -860,7 +955,7 @@ export function browserClaimDailyChest(now = Date.now()) {
     return {
       ok: false,
       error: 'CHEST_UNAVAILABLE',
-      message: 'Complete 5 tasks to unlock today’s bonus chest.',
+      message: `Complete all ${CHEST_CONFIG.targetTasks} required tasks to unlock today’s bonus.`,
     };
   }
 

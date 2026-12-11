@@ -24,6 +24,7 @@ export default function SpinWheelModal({ open, onClose }) {
   const wheelRef = useRef(null);
   const {
     balance,
+    isAdLoading,
     isSpinning,
     activeSpinType,
     isFreeAvailable,
@@ -36,6 +37,8 @@ export default function SpinWheelModal({ open, onClose }) {
     resetResult,
   } = useSpinWheel(open);
 
+  const spinBusy = isSpinning || isAdLoading;
+
   useEffect(() => {
     if (!open) return undefined;
 
@@ -43,7 +46,7 @@ export default function SpinWheelModal({ open, onClose }) {
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !isSpinning) {
+      if (event.key === 'Escape' && !spinBusy) {
         resetResult();
         onClose();
       }
@@ -54,13 +57,13 @@ export default function SpinWheelModal({ open, onClose }) {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, isSpinning, onClose, resetResult]);
+  }, [open, spinBusy, onClose, resetResult]);
 
   if (!open) return null;
 
   const sliceAngle = 360 / SPIN_SEGMENTS.length;
   const showFreeUi = isFreeAvailable || (isSpinning && activeSpinType === 'free');
-  const paidDisabled = !showFreeUi && !isSpinning && balance < PAID_SPIN_COST;
+  const paidDisabled = !showFreeUi && !spinBusy && balance < PAID_SPIN_COST;
 
   return createPortal(
     <div
@@ -69,7 +72,7 @@ export default function SpinWheelModal({ open, onClose }) {
       aria-modal="true"
       aria-label="Spin the Wheel"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isSpinning) {
+        if (e.target === e.currentTarget && !spinBusy) {
           resetResult();
           onClose();
         }
@@ -158,18 +161,20 @@ export default function SpinWheelModal({ open, onClose }) {
 
         <div className="spin-status-text">
           {showFreeUi
-            ? 'Your free spin is ready'
+            ? isAdLoading
+              ? 'Opening advertisement to unlock your free spin...'
+              : 'Watch a short ad to unlock your free spin.'
             : 'You have one Free Spin a day. There are no more Free Spins today.'}
         </div>
 
         <button
           type="button"
           className="btn btn-primary spin-action-btn"
-          disabled={isSpinning || paidDisabled}
+          disabled={spinBusy || paidDisabled}
           onClick={triggerSpin}
         >
           {showFreeUi ? (
-            'Free Spin'
+            isAdLoading ? 'Loading Ad...' : 'Free Spin'
           ) : (
             <>
               <span>Spin again for</span>

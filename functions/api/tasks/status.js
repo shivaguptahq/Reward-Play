@@ -17,7 +17,7 @@ export async function onRequestGet(context) {
   }
 
   const today = getServerDayString();
-  const adVerificationConfigured = Boolean(
+  const postbackConfigured = Boolean(
     env?.AD_POSTBACK_SECRET && String(env.AD_POSTBACK_SECRET).trim()
   );
 
@@ -44,7 +44,11 @@ export async function onRequestGet(context) {
 
   const bonusKey = `bonus:${today}`;
   const bonusClaimed = completions.some((c) => c.completion_key === bonusKey);
-  const eligibleCompletions = completions.filter((c) => c.completion_key !== bonusKey);
+
+  // Required active daily tasks: Play Snake + Watch Ad (1/1)
+  const requiredKeys = [`snake:play_snake:${today}`, `ad:watch_ads:${today}:1`];
+  const completionKeySet = new Set(completions.map((c) => c.completion_key));
+  const completedRequiredKeys = requiredKeys.filter((k) => completionKeySet.has(k));
 
   const linkMap = {};
   for (const row of links) {
@@ -71,17 +75,20 @@ export async function onRequestGet(context) {
       link_2: linkMap.link_2 || null,
       watch_ads: {
         watched: Math.min(TASKS_META.watch_ads.maxPerDay, Number(adsCountRow?.cnt || 0)),
-        verificationConfigured: adVerificationConfigured,
+        maxPerDay: TASKS_META.watch_ads.maxPerDay,
+        rewardPerAd: TASKS_META.watch_ads.rewardPerAd,
+        verificationConfigured: true,
+        postbackConfigured,
       },
     },
     chest: {
       date: today,
-      completedCount: Math.min(TASKS_META.bonus.requiredTasks, eligibleCompletions.length),
+      completedCount: Math.min(TASKS_META.bonus.requiredTasks, completedRequiredKeys.length),
       targetCount: TASKS_META.bonus.requiredTasks,
       rewardAmount: TASKS_META.bonus.reward,
-      unlocked: !bonusClaimed && eligibleCompletions.length >= TASKS_META.bonus.requiredTasks,
+      unlocked: !bonusClaimed && completedRequiredKeys.length >= TASKS_META.bonus.requiredTasks,
       claimed: bonusClaimed,
-      countedEventIds: eligibleCompletions.map((c) => c.completion_key),
+      countedEventIds: completedRequiredKeys,
     },
   });
 }

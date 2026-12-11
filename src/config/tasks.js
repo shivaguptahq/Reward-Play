@@ -1,7 +1,7 @@
 export const TASK_RESET = 'daily';
 
 export const CHEST_CONFIG = {
-  targetTasks: 5,
+  targetTasks: 2,
   reward: 10,
 };
 
@@ -21,6 +21,7 @@ export const TASKS_CONFIG = [
     url: 'https://example.com/1',
     waitSeconds: 30,
     reward: 5,
+    temporarilyDisabled: true,
   },
   {
     id: 'link_2',
@@ -29,9 +30,14 @@ export const TASKS_CONFIG = [
     url: 'https://example.com/2',
     waitSeconds: 30,
     reward: 5,
+    temporarilyDisabled: true,
   },
-  { id: 'watch_ads', title: 'Watch Ad & Earn', type: 'ad', maxPerDay: 5, rewardPerAd: 2 },
+  { id: 'watch_ads', title: 'Watch Ad & Earn', type: 'ad', maxPerDay: 1, rewardPerAd: 0.5 },
 ];
+
+export function getVisibleTasksConfig() {
+  return TASKS_CONFIG.filter((t) => !t.temporarilyDisabled);
+}
 
 export const SNAKE_CONFIG = {
   gridSize: 20,

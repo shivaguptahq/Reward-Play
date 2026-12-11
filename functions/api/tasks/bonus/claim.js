@@ -23,6 +23,7 @@ export async function onRequestPost(context) {
   const rewardDiamonds = TASKS_META.bonus.reward;
   const rewardUnits = toUnits(rewardDiamonds);
 
+  // Independently verify completion of ALL active required daily tasks in D1
   const completionsRes = await db
     .prepare(
       `SELECT completion_key FROM task_completions
@@ -32,15 +33,19 @@ export async function onRequestPost(context) {
     .all();
 
   const rows = Array.isArray(completionsRes?.results) ? completionsRes.results : [];
-  if (rows.some((r) => r.completion_key === bonusKey)) {
-    return errorJson('ALREADY_CLAIMED', 'Daily 5/5 task bonus already claimed today.', 409);
+  const keySet = new Set(rows.map((r) => r.completion_key));
+
+  if (keySet.has(bonusKey)) {
+    return errorJson('ALREADY_CLAIMED', 'All-tasks bonus already claimed today.', 409);
   }
 
-  const eligibleCount = rows.filter((r) => r.completion_key !== bonusKey).length;
-  if (eligibleCount < requiredTasks) {
+  const requiredKeys = [`snake:play_snake:${today}`, `ad:watch_ads:${today}:1`];
+  const verifiedCompleted = requiredKeys.filter((k) => keySet.has(k));
+
+  if (verifiedCompleted.length < requiredTasks) {
     return errorJson(
       'NOT_ELIGIBLE',
-      `Complete ${requiredTasks} eligible tasks before claiming (${eligibleCount}/${requiredTasks}).`,
+      `Complete all ${requiredTasks} required tasks before claiming (${verifiedCompleted.length}/${requiredTasks}).`,
       400
     );
   }
@@ -49,7 +54,7 @@ export async function onRequestPost(context) {
     telegramId: tgUser.telegramId,
     amountUnits: rewardUnits,
     source: 'task',
-    description: 'Tasks Reward (5/5 Completed)',
+    description: `All Tasks Completed Bonus (${requiredTasks}/${requiredTasks})`,
     idempotencyKey: `task:${tgUser.telegramId}:${bonusKey}`,
     bypassDailyLimit: true,
     extraStatements: [

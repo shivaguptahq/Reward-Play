@@ -22,7 +22,15 @@ export function normalizeChestState(raw, today = getLocalCalendarDay()) {
   }
 
   const countedEventIds = Array.isArray(raw.countedEventIds)
-    ? Array.from(new Set(raw.countedEventIds.filter((id) => typeof id === 'string' && id.length > 0)))
+    ? Array.from(
+        new Set(
+          raw.countedEventIds.filter(
+            (id) =>
+              typeof id === 'string' &&
+              (id === `snake:play_snake:${today}` || id === `ad:watch_ads:${today}:1`)
+          )
+        )
+      )
     : [];
 
   const completedCount = Math.min(CHEST_CONFIG.targetTasks, countedEventIds.length);
@@ -51,27 +59,11 @@ export function syncChestWithTasks(chestState, tasksState, today = getLocalCalen
   const nextIds = new Set(base.countedEventIds);
   let added = false;
 
-  // 1. Completed verified Open Link tasks (deduplicated per task per day)
-  for (const [taskId, entry] of Object.entries(tasks)) {
-    if (
-      entry &&
-      typeof entry === 'object' &&
-      'requiredDuration' in entry &&
-      (entry.completed || entry.rewardClaimed) &&
-      !entry.interrupted
-    ) {
-      const eventId = `link:${taskId}:${today}`;
-      if (!nextIds.has(eventId) && nextIds.size < CHEST_CONFIG.targetTasks) {
-        nextIds.add(eventId);
-        added = true;
-      }
-    }
-  }
-
-  // 2. Genuinely completed ad watches today (each 1..maxPerDay counts once cleanly)
+  // Only count active tasks toward the daily bonus (disabled link tasks excluded)
   const watchEntry = tasks.watch_ads;
   if (watchEntry && Number.isInteger(watchEntry.watched) && watchEntry.watched > 0) {
-    for (let i = 1; i <= watchEntry.watched; i++) {
+    const cappedWatch = Math.min(1, watchEntry.watched);
+    for (let i = 1; i <= cappedWatch; i++) {
       const eventId = `ad:watch_ads:${today}:${i}`;
       if (!nextIds.has(eventId) && nextIds.size < CHEST_CONFIG.targetTasks) {
         nextIds.add(eventId);

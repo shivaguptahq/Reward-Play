@@ -11,8 +11,18 @@ import {
 import diamondImg from '../images/diamond-logo-2-Photoroom.png';
 import { SNAKE_CONFIG } from '../config/tasks.js';
 import { useHandTracking } from '../hooks/useHandTracking.js';
+import {
+  showInAppInterstitial as showMonetagInAppInterstitial,
+  showRewardedAd as showMonetagRewardedAd,
+} from '../services/monetag.js';
 import { createSessionId } from '../utils/snakeProgression.js';
 import './SnakeGameModal.css';
+
+function formatSnakeAmount(val) {
+  const num = Number(val || 0);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  return Number.isInteger(num) ? String(num) : Number(num.toFixed(1)).toString();
+}
 
 const DIR_VECTORS = {
   UP: { x: 0, y: -1 },
@@ -91,6 +101,7 @@ export default function SnakeGameModal({
   snakeTask,
   onStartSession,
   onEatDiamond,
+  onClaimSession,
   onSessionComplete,
 }) {
   const gameAreaRef = useRef(null);
@@ -100,10 +111,18 @@ export default function SnakeGameModal({
   const [controlMode, setControlMode] = useState(null);
   const [gameStatus, setGameStatus] = useState('ready');
   const [boardSize, setBoardSize] = useState(250);
+  const [collectedTenths, setCollectedTenths] = useState(0);
+  const [claimState, setClaimState] = useState({
+    status: 'idle', // 'idle' | 'ad_loading' | 'submitting' | 'claimed'
+    mode: null,
+    payout: 0,
+    error: '',
+  });
 
   const sessionKeyRef = useRef(null);
   const gameRef = useRef(null);
   const rafRef = useRef(null);
+  const claimingLockRef = useRef(false);
 
   const pointerStartRef = useRef(null);
   const lastTouchEmitMsRef = useRef(0);
@@ -260,17 +279,21 @@ export default function SnakeGameModal({
   }, [stopCamera]);
 
   const handleClose = useCallback(() => {
+    if (claimingLockRef.current) return;
     stopCamera();
     if (onSessionComplete && sessionKeyRef.current) {
       onSessionComplete(snakeTask, sessionKeyRef.current, 'ended');
     }
     sessionKeyRef.current = null;
     gameRef.current = null;
+    setCollectedTenths(0);
+    setClaimState({ status: 'idle', mode: null, payout: 0, error: '' });
     onClose();
   }, [onClose, onSessionComplete, snakeTask, stopCamera]);
 
   // Explicit Play Again starts a fresh game session at 0 eaten and 0.1 reward
   const resetGame = useCallback(() => {
+    if (claimingLockRef.current) return;
     const newSessionId = createSessionId();
     sessionKeyRef.current = newSessionId;
     const startSnake = createInitialSnake();
@@ -281,7 +304,10 @@ export default function SnakeGameModal({
       food: pickEmptyCell(startSnake),
       pops: [],
       sessionCount: 0,
+      earnedTenths: 0,
     };
+    setCollectedTenths(0);
+    setClaimState({ status: 'idle', mode: null, payout: 0, error: '' });
     if (onStartSession) {
       onStartSession(snakeTask, newSessionId);
     }
@@ -290,6 +316,62 @@ export default function SnakeGameModal({
     );
     drawBoard();
   }, [cameraStatus, controlMode, drawBoard, onStartSession, snakeTask]);
+
+  const handleClaimGameOver = useCallback(
+    async (mode) => {
+      if (
+        claimingLockRef.current ||
+        claimState.status === 'claimed' ||
+        collectedTenths <= 0 ||
+        !sessionKeyRef.current ||
+        !onClaimSession
+      ) {
+        return;
+      }
+
+      claimingLockRef.current = true;
+      setClaimState((prev) => ({ ...prev, status: 'ad_loading', mode, error: '' }));
+
+      try {
+        if (mode === 'x2') {
+          await showMonetagRewardedAd();
+        } else {
+          await showMonetagInAppInterstitial();
+        }
+
+        setClaimState((prev) => ({ ...prev, status: 'submitting', mode, error: '' }));
+        const res = await onClaimSession(snakeTask, sessionKeyRef.current, mode);
+        if (res && res.ok) {
+          setClaimState({
+            status: 'claimed',
+            mode,
+            payout: Number(res.payout ?? (collectedTenths / 10) * (mode === 'x2' ? 2 : 1)),
+            error: '',
+          });
+        } else {
+          setClaimState({
+            status: 'idle',
+            mode: null,
+            payout: 0,
+            error: res?.message || 'Unable to claim reward. Please try again.',
+          });
+        }
+      } catch (err) {
+        setClaimState({
+          status: 'idle',
+          mode: null,
+          payout: 0,
+          error:
+            mode === 'x2'
+              ? err?.message || 'Rewarded ad failed. Retry Claim x2 or use Normal Claim.'
+              : 'Unable to complete claim. Please try again.',
+        });
+      } finally {
+        claimingLockRef.current = false;
+      }
+    },
+    [claimState.status, collectedTenths, onClaimSession, snakeTask]
+  );
 
   useEffect(() => {
     const img = new Image();
@@ -391,6 +473,7 @@ export default function SnakeGameModal({
         food: pickEmptyCell(startSnake),
         pops: [],
         sessionCount: 0,
+        earnedTenths: 0,
       };
     }
     drawBoard();
@@ -463,6 +546,8 @@ export default function SnakeGameModal({
         if (result.credited) {
           const earnedTenths = result.rewardTenths || 1;
           game.sessionCount += 1;
+          game.earnedTenths = (game.earnedTenths || 0) + earnedTenths;
+          setCollectedTenths(game.earnedTenths);
           game.pops.push({
             x: nextHead.x,
             y: nextHead.y,
@@ -751,19 +836,78 @@ export default function SnakeGameModal({
               {gameStatus === 'gameover' && (
                 <div className="snake-state-overlay snake-state-overlay--static">
                   <div className="snake-state-title">Game Over</div>
-                  <div className="snake-state-actions">
-                    <button type="button" className="btn btn-primary" onClick={resetGame}>
-                      Play Again
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ color: '#ffffff' }}
-                      onClick={handleClose}
-                    >
-                      Close
-                    </button>
+
+                  <div className="snake-gameover-summary">
+                    <div className="snake-gameover-label">Diamonds Collected</div>
+                    <div className="snake-gameover-amount">
+                      <img src={diamondImg} alt="" className="snake-gameover-diamond" />
+                      <span>{formatSnakeAmount(collectedTenths / 10)}</span>
+                    </div>
                   </div>
+
+                  {collectedTenths > 0 && claimState.status !== 'claimed' ? (
+                    <div className="snake-claim-stack">
+                      <div className="snake-claim-hint">
+                        Watch a short ad to claim x2 diamonds
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary snake-claim-x2-btn"
+                        disabled={
+                          claimState.status === 'ad_loading' || claimState.status === 'submitting'
+                        }
+                        onClick={() => handleClaimGameOver('x2')}
+                      >
+                        {claimState.status === 'ad_loading' && claimState.mode === 'x2'
+                          ? 'Loading Ad...'
+                          : claimState.status === 'submitting' && claimState.mode === 'x2'
+                          ? 'Claiming x2...'
+                          : `Claim x2 (+${formatSnakeAmount((collectedTenths / 10) * 2)})`}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="btn btn-secondary snake-claim-normal-btn"
+                        disabled={
+                          claimState.status === 'ad_loading' || claimState.status === 'submitting'
+                        }
+                        onClick={() => handleClaimGameOver('normal')}
+                      >
+                        {claimState.status === 'ad_loading' && claimState.mode === 'normal'
+                          ? 'Opening Ad...'
+                          : claimState.status === 'submitting' && claimState.mode === 'normal'
+                          ? 'Claiming...'
+                          : `Normal Claim (+${formatSnakeAmount(collectedTenths / 10)})`}
+                      </button>
+
+                      {claimState.error && (
+                        <div className="snake-claim-error" role="alert">
+                          {claimState.error}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      {claimState.status === 'claimed' && (
+                        <div className="snake-claim-success" role="status">
+                          +{formatSnakeAmount(claimState.payout)} Diamonds Claimed!
+                        </div>
+                      )}
+                      <div className="snake-state-actions">
+                        <button type="button" className="btn btn-primary" onClick={resetGame}>
+                          Play Again
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ color: '#ffffff' }}
+                          onClick={handleClose}
+                        >
+                          Close
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

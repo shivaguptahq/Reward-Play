@@ -291,6 +291,84 @@
   margin-top: 4px;
 }
 
+.snake-gameover-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.snake-gameover-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.snake-gameover-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 26px;
+  font-weight: 900;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.snake-gameover-diamond {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.snake-claim-stack {
+  width: 100%;
+  max-width: 230px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.snake-claim-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.snake-claim-x2-btn,
+.snake-claim-normal-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.snake-claim-normal-btn {
+  color: #ffffff;
+  border: 1px solid var(--border);
+}
+
+.snake-claim-error {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fca5a5;
+  text-align: center;
+}
+
+.snake-claim-success {
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: rgba(39, 133, 255, 0.16);
+  border: 1px solid rgba(53, 182, 255, 0.35);
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 800;
+}
+
 /* Hand Gesture Camera Panel */
 .snake-camera-panel {
   flex: 0 0 auto;

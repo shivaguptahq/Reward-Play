@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiSpinClaim } from '../services/api.js';
 import { browserClaimSpin } from '../services/browserService.js';
+import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
 
 export const SPIN_STORAGE_KEY = 'rp_spin';
 export const FREE_SPIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ export function useSpinWheel(open) {
     totalSpins: state.spin?.totalSpins ?? 0,
   }));
   const [now, setNow] = useState(() => Date.now());
+  const [isAdLoading, setIsAdLoading] = useState(false);
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [spinResult, setSpinResult] = useState(null);
@@ -112,9 +114,23 @@ export function useSpinWheel(open) {
     }
 
     isSpinningRef.current = true;
+    setSpinResult(null);
+
+    if (freeReady) {
+      setIsAdLoading(true);
+      try {
+        await showMonetagRewardedAd();
+      } catch (err) {
+        isSpinningRef.current = false;
+        setIsAdLoading(false);
+        setErrorMsg(err?.message || 'Ad could not be completed. Tap Free Spin to retry.');
+        return;
+      }
+      setIsAdLoading(false);
+    }
+
     setIsSpinning(true);
     setActiveSpinType(freeReady ? 'free' : 'paid');
-    setSpinResult(null);
 
     const idempotencyKey = `spin_${currentNow}_${Math.random().toString(36).slice(2, 10)}`;
 
@@ -176,6 +192,7 @@ export function useSpinWheel(open) {
 
   return {
     balance,
+    isAdLoading,
     isSpinning,
     activeSpinType,
     isFreeAvailable,

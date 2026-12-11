@@ -16,13 +16,9 @@ export async function onRequestPost(context) {
   }
 
   const { db, env, tgUser } = auth;
-  if (!env.AD_POSTBACK_SECRET || !String(env.AD_POSTBACK_SECRET).trim()) {
-    return errorJson(
-      'AD_VERIFICATION_UNCONFIGURED',
-      'Rewarded ad server-side postback verification is not configured.',
-      503
-    );
-  }
+  const hasPostbackSecret = Boolean(
+    env?.AD_POSTBACK_SECRET && String(env.AD_POSTBACK_SECRET).trim()
+  );
 
   const now = Date.now();
   const rl = await checkRateLimit(db, `ad_reward:${tgUser.telegramId}`, 15, 60_000, now, {
@@ -37,19 +33,28 @@ export async function onRequestPost(context) {
     return errorJson('MISSING_NONCE', 'Ad session nonce is required.', 400);
   }
 
-  // Always require and verify HMAC signature when AD_POSTBACK_SECRET is configured
-  const postbackSig =
-    typeof body.postbackSignature === 'string' ? body.postbackSignature.trim() : '';
-  if (!postbackSig) {
-    return errorJson('MISSING_AD_SIGNATURE', 'Server-signed ad verification signature is required.', 403);
-  }
-  const sigValid = await verifyHmacSha256Hex(
-    env.AD_POSTBACK_SECRET,
-    `${tgUser.telegramId}:${nonce}`,
-    postbackSig
-  );
-  if (!sigValid) {
-    return errorJson('INVALID_AD_SIGNATURE', 'Invalid ad verification signature.', 403);
+  // If AD_POSTBACK_SECRET is configured, require & verify HMAC signature strictly.
+  // Note: Monetag client SDK (`show_12452964()`) does not emit client-side cryptographic postback tokens;
+  // when used without AD_POSTBACK_SECRET, server-side nonces, dwell timing, rate limits, unique daily locks,
+  // and atomic D1 transactions enforce daily limits & anti-abuse protection.
+  if (hasPostbackSecret) {
+    const postbackSig =
+      typeof body.postbackSignature === 'string' ? body.postbackSignature.trim() : '';
+    if (!postbackSig) {
+      return errorJson(
+        'MISSING_AD_SIGNATURE',
+        'Server-signed ad verification signature is required.',
+        403
+      );
+    }
+    const sigValid = await verifyHmacSha256Hex(
+      env.AD_POSTBACK_SECRET,
+      `${tgUser.telegramId}:${nonce}`,
+      postbackSig
+    );
+    if (!sigValid) {
+      return errorJson('INVALID_AD_SIGNATURE', 'Invalid ad verification signature.', 403);
+    }
   }
 
   const today = getServerDayString();
@@ -66,6 +71,7 @@ export async function onRequestPost(context) {
     return errorJson('DUPLICATE_AD_REWARD', 'Ad reward already credited.', 409);
   }
 
+  const claimDate = session.claim_date || today;
   if (now - Number(session.started_at) < TASKS_META.watch_ads.minDurationMs) {
     return errorJson('AD_TOO_SHORT', 'Ad view duration requirement not met.', 400);
   }
@@ -75,7 +81,7 @@ export async function onRequestPost(context) {
       `SELECT COUNT(*) AS cnt FROM ad_sessions
        WHERE telegram_id = ? AND claim_date = ? AND status = 'completed'`
     )
-    .bind(tgUser.telegramId, session.claim_date || today)
+    .bind(tgUser.telegramId, claimDate)
     .first();
 
   const watchedSoFar = Number(countRow?.cnt || 0);
@@ -100,31 +106,9 @@ export async function onRequestPost(context) {
   }
 
   const nextWatched = watchedSoFar + 1;
-  const completionKey = `ad:watch_ads:${session.claim_date || today}:${nextWatched}`;
+  const completionKey = `ad:watch_ads:${claimDate}:${nextWatched}`;
 
-  let creditRes;
-  try {
-    creditRes = await creditUserBalance(db, {
-      telegramId: tgUser.telegramId,
-      amountUnits: rewardUnits,
-      source: 'ad',
-      description: 'Watch Ad & Earn',
-      idempotencyKey: `ad:${nonce}`,
-      bypassDailyLimit: true,
-      extraStatements: [
-        db
-          .prepare('UPDATE users SET ads_watched = ads_watched + 1, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?')
-          .bind(tgUser.telegramId),
-        db
-          .prepare(
-            `INSERT OR IGNORE INTO task_completions (telegram_id, task_id, completion_key, reward_units, claim_date, created_at)
-             VALUES (?, 'watch_ads', ?, ?, ?, ?)`
-          )
-          .bind(tgUser.telegramId, completionKey, rewardUnits, session.claim_date || today, now),
-      ],
-    });
-  } catch (err) {
-    // Roll back ad_sessions lock on transient DB error so valid completed ad view is not lost
+  const revertSessionLock = async () => {
     await db
       .prepare(
         `UPDATE ad_sessions SET status = 'started', completed_at = NULL, reward_units = 0
@@ -133,12 +117,44 @@ export async function onRequestPost(context) {
       .bind(nonce, tgUser.telegramId)
       .run()
       .catch(() => {});
+  };
+
+  let creditRes;
+  try {
+    creditRes = await creditUserBalance(db, {
+      telegramId: tgUser.telegramId,
+      amountUnits: rewardUnits,
+      source: 'ad',
+      description: 'Watch Ad & Earn',
+      idempotencyKey: `ad:${tgUser.telegramId}:${claimDate}:${nextWatched}`,
+      bypassDailyLimit: true,
+      extraStatements: [
+        db
+          .prepare(
+            'UPDATE users SET ads_watched = ads_watched + 1, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?'
+          )
+          .bind(tgUser.telegramId),
+        db
+          .prepare(
+            `INSERT INTO task_completions (telegram_id, task_id, completion_key, reward_units, claim_date, created_at)
+             VALUES (?, 'watch_ads', ?, ?, ?, ?)`
+          )
+          .bind(tgUser.telegramId, completionKey, rewardUnits, claimDate, now),
+      ],
+    });
+  } catch (err) {
+    await revertSessionLock();
+    const msg = String(err?.message || '');
+    if (msg.includes('UNIQUE') || msg.includes('PRIMARY')) {
+      return errorJson('DAILY_AD_LIMIT', 'Daily ad limit already reached today.', 409);
+    }
     throw err;
   }
 
   if (!creditRes.ok) {
+    await revertSessionLock();
     if (creditRes.error === 'DUPLICATE_CLAIM') {
-      return errorJson('DUPLICATE_AD_REWARD', 'Ad reward already claimed.', 409);
+      return errorJson('DAILY_AD_LIMIT', 'Daily ad limit already reached today.', 409);
     }
     return errorJson('AD_CREDIT_FAILED', 'Unable to credit ad reward.', 400);
   }

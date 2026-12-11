@@ -1,7 +1,12 @@
-import { errorJson, getServerDayString, json, readJsonBody } from '../../../_lib/response.js';
+import { errorJson, json, readJsonBody } from '../../../_lib/response.js';
 import { authenticateRequest } from '../../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../../_lib/rateLimit.js';
-import { fromUnits, getSnakeDiamondRewardUnits } from '../../../_lib/units.js';
+import {
+  MAX_SNAKE_SESSION_BASE_REWARD_UNITS,
+  MAX_SNAKE_SESSION_EATEN,
+  fromUnits,
+  getSnakeDiamondRewardUnits,
+} from '../../../_lib/units.js';
 
 const MIN_DIAMOND_INTERVAL_MS = 320; // Prevent automated instant bursts faster than Snake physics
 
@@ -21,6 +26,9 @@ export async function onRequestPost(context) {
   if (!sessionId || !Number.isInteger(eventIndex) || eventIndex < 1) {
     return errorJson('INVALID_PARAMS', 'Invalid snake session or diamond event index.', 400);
   }
+  if (eventIndex > MAX_SNAKE_SESSION_EATEN) {
+    return errorJson('SESSION_REWARD_CAP', 'Maximum session reward cap reached.', 400);
+  }
 
   const { db, tgUser } = auth;
   const now = Date.now();
@@ -31,8 +39,6 @@ export async function onRequestPost(context) {
     return rateLimitErrorResponse(rl, 'Snake collection rate limit exceeded.');
   }
 
-  const today = getServerDayString();
-
   const session = await db
     .prepare('SELECT * FROM snake_sessions WHERE session_id = ? AND telegram_id = ? LIMIT 1')
     .bind(sessionId, tgUser.telegramId)
@@ -40,6 +46,9 @@ export async function onRequestPost(context) {
 
   if (!session) {
     return errorJson('SESSION_NOT_FOUND', 'Snake session not found.', 404);
+  }
+  if (session.status !== 'active') {
+    return errorJson('SESSION_CLOSED', 'This Snake session has already ended or been claimed.', 409);
   }
 
   const currentEaten = Number(session.eaten_count || 0);
@@ -55,12 +64,17 @@ export async function onRequestPost(context) {
 
   const rewardUnits = getSnakeDiamondRewardUnits(currentEaten);
   const nextTotalUnits = Number(session.total_reward_units || 0) + rewardUnits;
+  if (nextTotalUnits > MAX_SNAKE_SESSION_BASE_REWARD_UNITS) {
+    return errorJson('SESSION_REWARD_CAP', 'Maximum session reward cap reached.', 400);
+  }
 
+  // Record collected diamonds and authoritative pending session reward; actual payout
+  // happens once on Game Over via /api/games/snake/claim (Normal Claim or Claim x2).
   const lockRes = await db
     .prepare(
       `UPDATE snake_sessions
        SET eaten_count = ?, total_reward_units = ?, last_eaten_at = ?, updated_at = ?
-       WHERE session_id = ? AND telegram_id = ? AND eaten_count = ?`
+       WHERE session_id = ? AND telegram_id = ? AND eaten_count = ? AND status = 'active'`
     )
     .bind(eventIndex, nextTotalUnits, now, now, sessionId, tgUser.telegramId, currentEaten)
     .run();
@@ -69,82 +83,14 @@ export async function onRequestPost(context) {
     return errorJson('CONCURRENT_EVENT', 'Concurrent snake update rejected.', 409);
   }
 
-  const cleanLabel = fromUnits(nextTotalUnits);
-  const desc = `Snake (${cleanLabel} ${cleanLabel === 1 ? 'diamond' : 'diamonds'})`;
-  const existingTx = await db
-    .prepare(
-      `SELECT id FROM transactions
-       WHERE telegram_id = ? AND session_key = ? AND source = 'snake' LIMIT 1`
-    )
-    .bind(tgUser.telegramId, sessionId)
-    .first();
-
-  const statements = [
-    db
-      .prepare('UPDATE users SET balance = balance + ?, updated_at = CURRENT_TIMESTAMP WHERE telegram_id = ?')
-      .bind(rewardUnits, tgUser.telegramId),
-    db
-      .prepare(
-        `INSERT OR IGNORE INTO task_completions (telegram_id, task_id, completion_key, reward_units, claim_date, created_at)
-         VALUES (?, 'play_snake', ?, 0, ?, ?)`
-      )
-      .bind(tgUser.telegramId, `snake:play_snake:${today}`, today, now),
-  ];
-
-  if (existingTx) {
-    statements.push(
-      db
-        .prepare('UPDATE transactions SET amount = ?, description = ? WHERE id = ?')
-        .bind(nextTotalUnits, desc, existingTx.id)
-    );
-  } else {
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO transactions (telegram_id, type, amount, description, source, session_key)
-           VALUES (?, 'earn', ?, ?, 'snake', ?)`
-        )
-        .bind(tgUser.telegramId, nextTotalUnits, desc, sessionId)
-    );
-  }
-
-  try {
-    await db.batch(statements);
-  } catch (err) {
-    // Revert session counter on transient batch failure so diamond progression stays consistent
-    await db
-      .prepare(
-        `UPDATE snake_sessions
-         SET eaten_count = ?, total_reward_units = ?, last_eaten_at = ?, updated_at = ?
-         WHERE session_id = ? AND telegram_id = ? AND eaten_count = ?`
-      )
-      .bind(
-        currentEaten,
-        Number(session.total_reward_units || 0),
-        Number(session.last_eaten_at || 0),
-        Date.now(),
-        sessionId,
-        tgUser.telegramId,
-        eventIndex
-      )
-      .run()
-      .catch(() => {});
-    throw err;
-  }
-
-  const userRow = await db
-    .prepare('SELECT balance FROM users WHERE telegram_id = ? LIMIT 1')
-    .bind(tgUser.telegramId)
-    .first();
-
   return json({
     ok: true,
     sessionId,
     eatenCount: eventIndex,
     reward: fromUnits(rewardUnits),
     rewardTenths: Math.round(rewardUnits / 100_000),
+    pendingTotal: fromUnits(nextTotalUnits),
+    pendingTotalUnits: nextTotalUnits,
     nextReward: fromUnits(getSnakeDiamondRewardUnits(eventIndex)),
-    balance: fromUnits(userRow?.balance || 0),
-    balanceUnits: Number(userRow?.balance || 0),
   });
 }

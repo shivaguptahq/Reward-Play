@@ -29,6 +29,8 @@ import {
   browserSaveSettings,
   browserTransferDiamonds,
 } from '../services/browserService.js';
+import { getCheckInSummary } from '../constants/checkin.js';
+import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
 
 const DAILY_LIMIT = 100;
 const SETTINGS_STORAGE_KEY = 'rp_settings_v1';
@@ -331,9 +333,35 @@ export function RewardProvider({ children }) {
   const claimCheckIn = useCallback(async () => {
     if (isClaimingCheckInRef.current) return { success: false, reason: 'busy' };
 
-    if (isBrowserDemo) {
-      isClaimingCheckInRef.current = true;
-      try {
+    const checkInSummary = getCheckInSummary(state.checkIn);
+    if (checkInSummary.alreadyClaimedToday) {
+      return {
+        success: false,
+        reason: 'ALREADY_CLAIMED_TODAY',
+        message: 'Daily reward already claimed today.',
+      };
+    }
+    if (checkInSummary.allClaimed) {
+      return {
+        success: false,
+        reason: 'ALL_DAYS_CLAIMED',
+        message: 'All 7 daily check-in rewards already claimed.',
+      };
+    }
+    if (!isBrowserDemo && authStatus !== 'authenticated') {
+      return {
+        success: false,
+        reason: 'unauthenticated',
+        message: 'Open inside Telegram to claim daily rewards.',
+      };
+    }
+
+    isClaimingCheckInRef.current = true;
+    try {
+      // Gate Daily Check-in claim behind Monetag Rewarded Interstitial completion
+      await showMonetagRewardedAd();
+
+      if (isBrowserDemo) {
         const res = browserClaimCheckIn();
         if (!res.ok) {
           return { success: false, reason: res.error || 'claim_failed', message: res.message };
@@ -344,17 +372,8 @@ export function RewardProvider({ children }) {
           refreshHistory: true,
         });
         return { success: true, day: res.claimedDay, reward: res.reward };
-      } finally {
-        isClaimingCheckInRef.current = false;
       }
-    }
 
-    if (authStatus !== 'authenticated') {
-      return { success: false, reason: 'unauthenticated' };
-    }
-
-    isClaimingCheckInRef.current = true;
-    try {
       const res = await apiCheckInClaim(localTodayKey());
       syncServerBalance(res.balance, {
         checkInState: res.checkIn,
@@ -362,11 +381,15 @@ export function RewardProvider({ children }) {
       });
       return { success: true, day: res.claimedDay, reward: res.reward };
     } catch (err) {
-      return { success: false, reason: err?.code || 'claim_failed', message: err?.message };
+      return {
+        success: false,
+        reason: err?.code || 'claim_failed',
+        message: err?.message || 'Ad could not be completed. Please try again.',
+      };
     } finally {
       isClaimingCheckInRef.current = false;
     }
-  }, [authStatus, isBrowserDemo, syncServerBalance]);
+  }, [authStatus, isBrowserDemo, state.checkIn, syncServerBalance]);
 
   const submitWithdrawal = useCallback(
     async ({ method, destination = '', diamonds }) => {

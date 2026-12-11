@@ -343,6 +343,25 @@
   flex-shrink: 0;
 }
 
+.tasks-bonus-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: -6px;
+}
+
+.tasks-link-success {
+  border-radius: 12px;
+  padding: 9px 12px;
+  background: rgba(39, 133, 255, 0.14);
+  border: 1px solid rgba(53, 182, 255, 0.35);
+  color: var(--secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
 @media (max-width: 359px) {
   .tasks-progress-row {
     gap: 8px;

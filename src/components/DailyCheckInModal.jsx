@@ -30,6 +30,9 @@ function getDateRangeText(accountCreatedAt) {
 export default function DailyCheckInModal({ open, onClose }) {
   const { state, claimCheckIn } = useRewards();
   const [justClaimed, setJustClaimed] = useState(null);
+  const [claiming, setClaiming] = useState(false);
+  const [claimError, setClaimError] = useState('');
+  const [claimSuccess, setClaimSuccess] = useState('');
 
   useEffect(() => {
     if (!open) return undefined;
@@ -38,8 +41,10 @@ export default function DailyCheckInModal({ open, onClose }) {
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !claiming) {
         setJustClaimed(null);
+        setClaimError('');
+        setClaimSuccess('');
         onClose();
       }
     };
@@ -49,7 +54,7 @@ export default function DailyCheckInModal({ open, onClose }) {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, claiming, onClose]);
 
   if (!open) return null;
 
@@ -62,16 +67,28 @@ export default function DailyCheckInModal({ open, onClose }) {
   const dateRangeText = getDateRangeText(state.accountCreatedAt);
 
   const handleCardClick = async (day, reward, cardState) => {
-    if (cardState !== 'active' || alreadyClaimedToday) return;
-    const res = await claimCheckIn(day, reward);
-    if (res && res.success) {
-      const reducedMotion =
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!reducedMotion) {
-        setJustClaimed({ day, amount: reward, key: Date.now() });
+    if (cardState !== 'active' || alreadyClaimedToday || claiming) return;
+    setClaimError('');
+    setClaimSuccess('');
+    setClaiming(true);
+    try {
+      const res = await claimCheckIn(day, reward);
+      if (res && res.success) {
+        setClaimSuccess(`+${res.reward} Diamonds claimed!`);
+        const reducedMotion =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!reducedMotion) {
+          setJustClaimed({ day, amount: reward, key: Date.now() });
+        }
+      } else if (res?.message) {
+        setClaimError(res.message);
+      } else {
+        setClaimError('Unable to complete ad verification. Please try again.');
       }
+    } finally {
+      setClaiming(false);
     }
   };
 
@@ -82,8 +99,10 @@ export default function DailyCheckInModal({ open, onClose }) {
       aria-modal="true"
       aria-label="Beginner Check-in"
       onClick={(e) => {
-        if (e.target === e.currentTarget) {
+        if (e.target === e.currentTarget && !claiming) {
           setJustClaimed(null);
+          setClaimError('');
+          setClaimSuccess('');
           onClose();
         }
       }}
@@ -110,7 +129,7 @@ export default function DailyCheckInModal({ open, onClose }) {
               const stateClass = `dci-day-wrapper--${cardState}`;
               const popClass =
                 justClaimed && justClaimed.day === day ? 'dci-day-wrapper--just-claimed' : '';
-              const isInteractive = cardState === 'active';
+              const isInteractive = cardState === 'active' && !claiming;
 
               return (
                 <button
@@ -122,7 +141,9 @@ export default function DailyCheckInModal({ open, onClose }) {
                   aria-label={`Day ${day}, reward ${reward}, ${cardState}`}
                 >
                   <div className="dci-day-inner">
-                    <div className="dci-day-header">Day {day}</div>
+                    <div className="dci-day-header">
+                      {claiming && cardState === 'active' ? 'Loading...' : `Day ${day}`}
+                    </div>
                     <div className="dci-day-content">
                       <img
                         src={diamondImg}
@@ -162,6 +183,21 @@ export default function DailyCheckInModal({ open, onClose }) {
               );
             })}
           </div>
+          {!alreadyClaimedToday && nextUnclaimedDay !== null && (
+            <div className="dci-ad-hint">
+              {claiming ? 'Opening advertisement...' : 'Watch a short ad to unlock your reward.'}
+            </div>
+          )}
+          {claimSuccess && (
+            <div className="dci-feedback dci-feedback--success" role="status">
+              {claimSuccess}
+            </div>
+          )}
+          {claimError && (
+            <div className="dci-feedback dci-feedback--error" role="alert">
+              {claimError}
+            </div>
+          )}
         </div>
       </div>
     </div>,

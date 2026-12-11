@@ -8,14 +8,6 @@ export async function onRequestPost(context) {
   if (!auth.ok) return auth.response;
 
   const { db, env, tgUser } = auth;
-  if (!env.AD_POSTBACK_SECRET || !String(env.AD_POSTBACK_SECRET).trim()) {
-    return errorJson(
-      'AD_VERIFICATION_UNCONFIGURED',
-      'Rewarded ads require server-side provider postback verification before enabling rewards.',
-      503
-    );
-  }
-
   const now = Date.now();
   const today = getServerDayString();
 
@@ -48,11 +40,18 @@ export async function onRequestPost(context) {
     .bind(nonce, tgUser.telegramId, now, today)
     .run();
 
+  const requiresPostbackSignature = Boolean(
+    env?.AD_POSTBACK_SECRET && String(env.AD_POSTBACK_SECRET).trim()
+  );
+
   return json({
     ok: true,
     nonce,
+    provider: requiresPostbackSignature ? 'postback' : 'monetag',
+    requiresPostbackSignature,
     watchedToday,
     maxPerDay: TASKS_META.watch_ads.maxPerDay,
+    rewardPerAd: TASKS_META.watch_ads.rewardPerAd,
     minDurationMs: TASKS_META.watch_ads.minDurationMs,
   });
 }

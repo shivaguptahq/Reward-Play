@@ -4,32 +4,32 @@ import {
   TASKS_CONFIG,
   TASK_RESET,
   getSnakeDiamondReward,
+  getVisibleTasksConfig,
 } from '../config/tasks.js';
 import { useRewards } from '../context/RewardContext.jsx';
 import {
   browserClaimDailyChest,
+  browserClaimSnakeSession,
   browserCompleteSnakeSession,
   browserCreditWatchedAd,
   browserGetTasksState,
   browserRecordSnakeDiamond,
   browserSaveTasksState,
   browserStartSnakeSession,
-  browserVerifyLinkReward,
 } from '../services/browserService.js';
 
 function getUtcCalendarDay(date = new Date()) {
   const safe = date instanceof Date ? date : new Date(date);
   return safe.toISOString().slice(0, 10);
 }
-import { showRewardedAd } from '../ads/showRewardedAd.js';
+import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
 import {
   apiAdReward,
   apiAdStart,
+  apiSnakeClaim,
   apiSnakeCollect,
   apiSnakeStart,
   apiTasksBonusClaim,
-  apiTasksLinkStart,
-  apiTasksLinkVerify,
   apiTasksStatus,
 } from '../services/api.js';
 import {
@@ -40,7 +40,6 @@ import {
   markActiveVerificationsAway,
   normalizeLinkVerificationEntry,
   persistVerificationRecords,
-  startLinkVerification,
 } from '../utils/linkVerification.js';
 import {
   applyDiamondEatenToSession,
@@ -342,6 +341,10 @@ export function useTasks() {
   const [now, setNow] = useState(() => Date.now());
   const [isWatchingAd, setIsWatchingAd] = useState(false);
   const [adError, setAdError] = useState('');
+  const [adSuccess, setAdSuccess] = useState('');
+  const [bonusBusy, setBonusBusy] = useState(false);
+  const [bonusError, setBonusError] = useState('');
+  const [bonusSuccess, setBonusSuccess] = useState('');
   const [adVerificationConfigured, setAdVerificationConfigured] = useState(true);
 
   const isClaimingRef = useRef(false);
@@ -440,62 +443,15 @@ export function useTasks() {
             continue;
           }
 
-          if (isBrowserDemo) {
-            if (sid) claimedSessionIdsRef.current.add(sid);
-            const demoRes = browserVerifyLinkReward(task, {
-              ...latestEntry,
-              ...entry,
-            });
-            if (demoRes && demoRes.ok) {
-              nextTasks[task.id] = demoRes.taskState.tasks[task.id];
-              anyVerified = true;
-              syncServerBalance(demoRes.balance, {
-                balanceUnits: demoRes.balanceUnits,
-                refreshHistory: true,
-              });
-            }
-            continue;
-          }
-
-          if (authStatus !== 'authenticated') {
-            nextTasks[task.id] = {
-              ...latestEntry,
-              status: 'interrupted',
-              interrupted: true,
-              interruptionReason: 'left_not_detected',
-            };
-            continue;
-          }
-
           if (sid) claimedSessionIdsRef.current.add(sid);
-
-          try {
-            const res = await apiTasksLinkVerify(
-              task.id,
-              sid,
-              Boolean(entry.awayObserved ?? latestEntry.awayObserved),
-              today
-            );
-            nextTasks[task.id] = {
-              ...latestEntry,
-              ...entry,
-              status: 'completed',
-              completed: true,
-              rewardClaimed: true,
-              interrupted: false,
-            };
-            anyVerified = true;
-            syncServerBalance(res.balance, { refreshHistory: true });
-          } catch {
-            nextTasks[task.id] = {
-              ...latestEntry,
-              status: 'interrupted',
-              interrupted: true,
-              completed: false,
-              rewardClaimed: false,
-              interruptionReason: 'early_return',
-            };
-          }
+          nextTasks[task.id] = {
+            ...latestEntry,
+            status: 'interrupted',
+            interrupted: true,
+            completed: false,
+            rewardClaimed: false,
+            interruptionReason: 'task_disabled',
+          };
         }
 
         const mergedBase = evaluatedState ? evaluatedState.tasks : persisted.tasks;
@@ -511,15 +467,12 @@ export function useTasks() {
 
         writeModeTasksStorage(finalState, isBrowserDemo);
         setTaskState(finalState);
-        if (anyVerified && !isBrowserDemo) {
-          syncTasksFromServer();
-        }
         return anyVerified;
       } finally {
         isClaimingRef.current = false;
       }
     },
-    [authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
+    [isBrowserDemo]
   );
 
   const runVerificationCheck = useCallback(
@@ -699,47 +652,17 @@ export function useTasks() {
     return () => clearInterval(id);
   }, [hasVerifyingLink, isBrowserDemo]);
 
-  const startLinkTask = useCallback(
-    (task) => {
-      const currentNow = Date.now();
-      setNow(currentNow);
-      const started = startLinkVerification(task, {
-        now: currentNow,
-        readState: () => readModeTasksStorage(isBrowserDemo).state,
-        writeState: (next) => writeModeTasksStorage(next, isBrowserDemo),
-        skipMirrorKeys: isBrowserDemo,
-        onStateChange: setTaskState,
-      });
-      if (
-        !isBrowserDemo &&
-        started?.started &&
-        started.session &&
-        authStatus === 'authenticated'
-      ) {
-        apiTasksLinkStart(
-          task.id,
-          started.session.sessionId,
-          getUtcCalendarDay()
-        ).catch(() => {});
-      }
-      return started;
-    },
-    [authStatus, isBrowserDemo]
-  );
+  const startLinkTask = useCallback(() => {
+    return { started: false, reason: 'task_disabled' };
+  }, []);
 
-  const verifyLinkTask = useCallback(
-    (task) => {
-      if (!task || task.type !== 'link') return false;
-      runVerificationCheck({ isReturnEvent: true });
-      return true;
-    },
-    [runVerificationCheck]
-  );
+  const verifyLinkTask = useCallback(() => false, []);
 
   const watchAdTask = useCallback(
     async (task) => {
       if (!task || task.type !== 'ad' || isWatchingRef.current) return false;
       setAdError('');
+      setAdSuccess('');
 
       if (isBrowserDemo) {
         const initialRead = readModeTasksStorage(true);
@@ -752,21 +675,14 @@ export function useTasks() {
         isWatchingRef.current = true;
         setIsWatchingAd(true);
         try {
-          // Real Adsgram SDK execution — NEVER uses fake timers or bypassed ad completion
-          const res = await showRewardedAd();
-          if (!res || res.completed !== true) {
-            if (res?.unavailable) {
-              setAdError('Rewarded ad provider SDK is not configured.');
-            }
-            return false;
-          }
+          await showMonetagRewardedAd();
 
           const demoRes = browserCreditWatchedAd(
             task,
-            `demo_ad_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+            `monetag_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
           );
           if (!demoRes || !demoRes.ok) {
-            setAdError(demoRes?.message || 'Unable to credit local demo ad reward.');
+            setAdError(demoRes?.message || 'Unable to credit demo ad reward.');
             return false;
           }
           setTaskState(demoRes.taskState);
@@ -774,9 +690,10 @@ export function useTasks() {
             balanceUnits: demoRes.balanceUnits,
             refreshHistory: true,
           });
+          setAdSuccess(`+${task.rewardPerAd} Diamonds earned!`);
           return true;
         } catch (err) {
-          setAdError(err?.message || 'Unable to complete rewarded ad view.');
+          setAdError(err?.message || 'Advertisement could not be completed. Please try again.');
           return false;
         } finally {
           isWatchingRef.current = false;
@@ -790,7 +707,7 @@ export function useTasks() {
       }
 
       if (!adVerificationConfigured) {
-        setAdError('Rewarded ads are currently unavailable until ad provider verification is configured.');
+        setAdError('Rewarded ads are currently unavailable.');
         return false;
       }
 
@@ -805,24 +722,17 @@ export function useTasks() {
       isWatchingRef.current = true;
       setIsWatchingAd(true);
       try {
+        // 1. Obtain server-issued ad session nonce before showing Monetag Rewarded Interstitial
         const startRes = await apiAdStart(today);
         if (!startRes || !startRes.nonce) {
           return false;
         }
 
-        const res = await showRewardedAd();
-        if (!res || res.completed !== true) {
-          if (res?.unavailable) {
-            setAdError('Rewarded ad provider SDK is not configured.');
-          }
-          return false;
-        }
+        // 2. Show Monetag Rewarded Interstitial; rejects immediately if unavailable or closed early
+        await showMonetagRewardedAd();
 
-        const rewardRes = await apiAdReward(
-          startRes.nonce,
-          res.postbackSignature || '',
-          today
-        );
+        // 3. Only after ad completion resolves, claim reward from authenticated backend
+        const rewardRes = await apiAdReward(startRes.nonce, '', today);
         if (!rewardRes || !rewardRes.ok) {
           return false;
         }
@@ -845,9 +755,10 @@ export function useTasks() {
         setTaskState(nextState);
         syncServerBalance(rewardRes.balance, { refreshHistory: true });
         syncTasksFromServer();
+        setAdSuccess(`+${Number(rewardRes.reward ?? task.rewardPerAd)} Diamonds earned!`);
         return true;
       } catch (err) {
-        setAdError(err?.message || 'Unable to verify rewarded ad view.');
+        setAdError(err?.message || 'Advertisement could not be completed. Please try again.');
         return false;
       } finally {
         isWatchingRef.current = false;
@@ -902,10 +813,6 @@ export function useTasks() {
           const demoRes = browserRecordSnakeDiamond(snakeTask, sessionKey);
           if (demoRes.credited && demoRes.taskState) {
             setTaskState(demoRes.taskState);
-            syncServerBalance(demoRes.balance, {
-              balanceUnits: demoRes.balanceUnits,
-              refreshHistory: true,
-            });
           }
           return demoRes;
         } finally {
@@ -928,19 +835,12 @@ export function useTasks() {
             : createFreshSnakeSession(Date.now(), sessionKey);
 
         const applied = applyDiamondEatenToSession(baseSession, Date.now());
-        const nextChest = addChestEvent(
-          read.state.chest,
-          `snake:${snakeTask.id}:${today}`,
-          today
-        );
-
         const nextState = {
           ...read.state,
           tasks: {
             ...read.state.tasks,
             [snakeTask.id]: applied.session,
           },
-          chest: nextChest,
         };
 
         writeTasksStorage(nextState);
@@ -949,10 +849,7 @@ export function useTasks() {
         const eventIndex = applied.session.currentGameDiamondsEaten;
         snakeQueueRef.current = snakeQueueRef.current
           .then(async () => {
-            const res = await apiSnakeCollect(sessionKey, eventIndex, today);
-            if (res && res.ok) {
-              syncServerBalance(res.balance, { refreshHistory: true });
-            }
+            await apiSnakeCollect(sessionKey, eventIndex, today);
           })
           .catch(() => {});
 
@@ -967,7 +864,81 @@ export function useTasks() {
         snakeLockRef.current = false;
       }
     },
-    [authStatus, isBrowserDemo, syncServerBalance]
+    [authStatus, isBrowserDemo]
+  );
+
+  const claimSnakeSession = useCallback(
+    async (snakeTask, sessionKey, mode = 'normal') => {
+      if (!snakeTask || !sessionKey || (mode !== 'normal' && mode !== 'x2')) {
+        return { ok: false, error: 'INVALID_PARAMS', message: 'Invalid claim request.' };
+      }
+
+      if (isBrowserDemo) {
+        const demoClaim = browserClaimSnakeSession(snakeTask, sessionKey, mode);
+        if (!demoClaim || !demoClaim.ok) {
+          return {
+            ok: false,
+            error: demoClaim?.error || 'CLAIM_FAILED',
+            message: demoClaim?.message || 'Unable to claim Snake rewards.',
+          };
+        }
+        setTaskState(demoClaim.taskState);
+        await syncServerBalance(demoClaim.balance, {
+          balanceUnits: demoClaim.balanceUnits,
+          refreshHistory: true,
+        });
+        return demoClaim;
+      }
+
+      if (authStatus !== 'authenticated') {
+        return {
+          ok: false,
+          error: 'UNAUTHENTICATED',
+          message: 'Open inside Telegram to claim rewards.',
+        };
+      }
+
+      try {
+        // Wait for any in-flight diamond collect requests to commit before claiming
+        await snakeQueueRef.current;
+        const res = await apiSnakeClaim(sessionKey, mode);
+        if (!res || !res.ok) {
+          return {
+            ok: false,
+            error: res?.error || 'CLAIM_FAILED',
+            message: res?.message || 'Unable to claim Snake rewards.',
+          };
+        }
+
+        const today = getUtcCalendarDay();
+        const read = readTasksStorage();
+        const nextChest = addChestEvent(
+          read.state.chest,
+          `snake:${snakeTask.id}:${today}`,
+          today
+        );
+        const nextState = {
+          ...read.state,
+          chest: nextChest,
+        };
+        writeTasksStorage(nextState);
+        setTaskState(nextState);
+
+        await syncServerBalance(res.balance, {
+          balanceUnits: res.balanceUnits,
+          refreshHistory: true,
+        });
+        syncTasksFromServer();
+        return res;
+      } catch (err) {
+        return {
+          ok: false,
+          error: err?.code || 'CLAIM_FAILED',
+          message: err?.message || 'Unable to claim Snake rewards right now.',
+        };
+      }
+    },
+    [authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
   );
 
   const completeSnakeSession = useCallback((snakeTask, sessionKey, status = 'gameover') => {
@@ -1001,35 +972,50 @@ export function useTasks() {
 
   const claimDailyChest = useCallback(async () => {
     if (isClaimingChestRef.current) return false;
+    setBonusError('');
+    setBonusSuccess('');
 
-    if (isBrowserDemo) {
-      isClaimingChestRef.current = true;
-      try {
+    const today = getUtcCalendarDay();
+    const currentChest = normalizeChestState(taskState.chest, today);
+    if (currentChest.claimed || currentChest.completedCount < currentChest.targetCount) {
+      setBonusError(`Complete all ${currentChest.targetCount} tasks before claiming.`);
+      return false;
+    }
+
+    if (!isBrowserDemo && authStatus !== 'authenticated') {
+      setBonusError('Open inside Telegram to claim your task completion bonus.');
+      return false;
+    }
+
+    isClaimingChestRef.current = true;
+    setBonusBusy(true);
+
+    try {
+      // Gate 10 Diamond completion reward behind Monetag Rewarded Interstitial
+      await showMonetagRewardedAd();
+
+      if (isBrowserDemo) {
         const demoRes = browserClaimDailyChest();
-        if (!demoRes || !demoRes.ok) return false;
+        if (!demoRes || !demoRes.ok) {
+          setBonusError(demoRes?.message || 'Unable to claim completion bonus.');
+          return false;
+        }
         setTaskState(demoRes.taskState);
         syncServerBalance(demoRes.balance, {
           balanceUnits: demoRes.balanceUnits,
           refreshHistory: true,
         });
+        setBonusSuccess(`+${CHEST_CONFIG.reward} Diamonds bonus claimed!`);
         return true;
-      } finally {
-        isClaimingChestRef.current = false;
       }
-    }
 
-    if (authStatus !== 'authenticated') return false;
-    isClaimingChestRef.current = true;
-
-    try {
-      const today = getUtcCalendarDay();
       const res = await apiTasksBonusClaim(today);
       if (!res || !res.ok) return false;
 
       const read = readTasksStorage();
-      const currentChest = normalizeChestState(read.state.chest, today);
+      const latestChest = normalizeChestState(read.state.chest, today);
       const claimedChest = {
-        ...currentChest,
+        ...latestChest,
         completedCount: CHEST_CONFIG.targetTasks,
         unlocked: false,
         claimed: true,
@@ -1043,15 +1029,18 @@ export function useTasks() {
       writeTasksStorage(nextState);
       setTaskState(nextState);
       syncServerBalance(res.balance, { refreshHistory: true });
+      setBonusSuccess(`+${Number(res.reward ?? CHEST_CONFIG.reward)} Diamonds bonus claimed!`);
       return true;
-    } catch {
+    } catch (err) {
+      setBonusError(err?.message || 'Advertisement could not be completed. Please try again.');
       return false;
     } finally {
       isClaimingChestRef.current = false;
+      setBonusBusy(false);
     }
-  }, [authStatus, isBrowserDemo, syncServerBalance]);
+  }, [authStatus, isBrowserDemo, syncServerBalance, taskState.chest]);
 
-  const sortedTasks = [...TASKS_CONFIG]
+  const sortedTasks = getVisibleTasksConfig()
     .map((task, idx) => {
       const entry = taskState.tasks[task.id] || createDefaultTaskEntry(task);
       const vm = getTaskViewModel(task, entry, now);
@@ -1069,12 +1058,17 @@ export function useTasks() {
     snakeSession,
     isWatchingAd,
     adError,
+    adSuccess,
+    bonusBusy,
+    bonusError,
+    bonusSuccess,
     adVerificationConfigured,
     startLinkTask,
     verifyLinkTask,
     watchAdTask,
     startSnakeSession,
     recordSnakeDiamond,
+    claimSnakeSession,
     completeSnakeSession,
     claimDailyChest,
   };

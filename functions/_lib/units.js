@@ -103,12 +103,14 @@ export function maskUniqueId(uniqueId) {
 }
 
 // Tasks rules (matched to config/tasks.js)
+export const MAX_SNAKE_SESSION_EATEN = 500;
+
 export const TASKS_META = {
-  link_1: { url: 'https://example.com/1', waitSeconds: 30, reward: 5 },
-  link_2: { url: 'https://example.com/2', waitSeconds: 30, reward: 5 },
-  watch_ads: { maxPerDay: 5, rewardPerAd: 2, minDurationMs: 4000 },
+  link_1: { url: 'https://example.com/1', waitSeconds: 30, reward: 5, enabled: false },
+  link_2: { url: 'https://example.com/2', waitSeconds: 30, reward: 5, enabled: false },
+  watch_ads: { maxPerDay: 1, rewardPerAd: 0.5, minDurationMs: 1500 },
   play_snake: { chestTargetEligible: true },
-  bonus: { requiredTasks: 5, reward: 10 },
+  bonus: { requiredTasks: 2, reward: 10 },
 };
 
 export function getSnakeDiamondRewardUnits(eatenInSession) {
@@ -117,3 +119,19 @@ export function getSnakeDiamondRewardUnits(eatenInSession) {
   const tenths = 1 + Math.floor(safeCount / 10);
   return tenths * 100_000; // 0.1 = 100,000 units
 }
+
+export function computeSnakeSessionTotalUnits(eatenCount) {
+  const clamped =
+    Number.isInteger(eatenCount) && eatenCount > 0
+      ? Math.min(eatenCount, MAX_SNAKE_SESSION_EATEN)
+      : 0;
+  let total = 0;
+  for (let i = 0; i < clamped; i++) {
+    total += getSnakeDiamondRewardUnits(i);
+  }
+  return total;
+}
+
+export const MAX_SNAKE_SESSION_BASE_REWARD_UNITS = computeSnakeSessionTotalUnits(
+  MAX_SNAKE_SESSION_EATEN
+);

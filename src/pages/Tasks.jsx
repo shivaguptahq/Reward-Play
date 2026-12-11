@@ -13,11 +13,16 @@ export default function Tasks() {
     chest,
     isWatchingAd,
     adError,
+    adSuccess,
+    bonusBusy,
+    bonusError,
+    bonusSuccess,
     startLinkTask,
     verifyLinkTask,
     watchAdTask,
     startSnakeSession,
     recordSnakeDiamond,
+    claimSnakeSession,
     completeSnakeSession,
     claimDailyChest,
   } = useTasks();
@@ -112,12 +117,29 @@ export default function Tasks() {
                 ? 'tasks-claim-now-btn--ready'
                 : 'tasks-claim-now-btn--disabled'
             }`.trim()}
-            disabled={!chest.unlocked || chest.claimed}
+            disabled={!chest.unlocked || chest.claimed || bonusBusy}
             onClick={claimDailyChest}
           >
-            {chest.claimed ? 'Claimed' : 'Claim Now'}
+            {bonusBusy ? 'Loading...' : chest.claimed ? 'Claimed' : 'Claim Now'}
           </button>
         </div>
+
+        {chest.unlocked && !chest.claimed && (
+          <div className="tasks-bonus-hint">
+            Watch a short ad to unlock your +{chest.rewardAmount} Diamonds reward.
+          </div>
+        )}
+        {bonusSuccess && (
+          <div className="tasks-link-success" role="status" aria-live="polite">
+            {bonusSuccess}
+          </div>
+        )}
+        {bonusError && (
+          <div className="tasks-link-error" role="alert">
+            <div className="tasks-link-error-title">Bonus Notice</div>
+            <div className="tasks-link-error-text">{bonusError}</div>
+          </div>
+        )}
 
         <div className="tasks-list">
           {sortedTasks.map(({ task, vm }) => {
@@ -264,11 +286,13 @@ export default function Tasks() {
                               className="tasks-btn-fill"
                               style={{ width: `${vm.progress}%` }}
                             />
-                            <span className="tasks-btn-primary">Watch Ad</span>
+                            <span className="tasks-btn-primary">
+                              {isWatchingAd ? 'Loading Ad...' : 'Watch Ad'}
+                            </span>
                             <span className="tasks-btn-sub">
                               <img src={diamondImg} alt="" className="tasks-btn-diamond" />
                               <span>
-                                +{task.rewardPerAd} per ad · {vm.watched}/{task.maxPerDay}
+                                +{task.rewardPerAd} · {vm.watched}/{task.maxPerDay}
                               </span>
                             </span>
                           </button>
@@ -282,6 +306,12 @@ export default function Tasks() {
                   <div className="tasks-link-status" role="status" aria-live="polite">
                     Keep the opened destination link active for {task.waitSeconds} seconds (
                     {vm.remainingSeconds}s remaining).
+                  </div>
+                )}
+
+                {task.type === 'ad' && adSuccess && (
+                  <div className="tasks-link-success" role="status" aria-live="polite">
+                    {adSuccess}
                   </div>
                 )}
 
@@ -315,6 +345,7 @@ export default function Tasks() {
           snakeTask={snakeItem.task}
           onStartSession={startSnakeSession}
           onEatDiamond={recordSnakeDiamond}
+          onClaimSession={claimSnakeSession}
           onSessionComplete={completeSnakeSession}
         />
       )}
