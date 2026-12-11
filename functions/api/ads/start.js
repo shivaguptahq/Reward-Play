@@ -47,7 +47,7 @@ export async function onRequestPost(context) {
   return json({
     ok: true,
     nonce,
-    provider: requiresPostbackSignature ? 'postback' : 'monetag',
+    provider: requiresPostbackSignature ? 'postback' : 'adsgram',
     requiresPostbackSignature,
     watchedToday,
     maxPerDay: TASKS_META.watch_ads.maxPerDay,

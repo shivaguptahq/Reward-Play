@@ -22,6 +22,10 @@ function getUtcCalendarDay(date = new Date()) {
   const safe = date instanceof Date ? date : new Date(date);
   return safe.toISOString().slice(0, 10);
 }
+import {
+  ADSGRAM_BLOCK_ID,
+  showRewardedAd as showAdsgramRewardedAd,
+} from '../ads/showRewardedAd.js';
 import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
 import {
   apiAdReward,
@@ -675,11 +679,15 @@ export function useTasks() {
         isWatchingRef.current = true;
         setIsWatchingAd(true);
         try {
-          await showMonetagRewardedAd();
+          const adRes = await showAdsgramRewardedAd({ blockId: ADSGRAM_BLOCK_ID });
+          if (!adRes || adRes.completed !== true) {
+            setAdError(adRes?.error || 'Advertisement could not be completed. Please try again.');
+            return false;
+          }
 
           const demoRes = browserCreditWatchedAd(
             task,
-            `monetag_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+            `adsgram_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
           );
           if (!demoRes || !demoRes.ok) {
             setAdError(demoRes?.message || 'Unable to credit demo ad reward.');
@@ -722,17 +730,25 @@ export function useTasks() {
       isWatchingRef.current = true;
       setIsWatchingAd(true);
       try {
-        // 1. Obtain server-issued ad session nonce before showing Monetag Rewarded Interstitial
+        // 1. Obtain server-issued ad session nonce before showing AdsGram Rewarded Ad
         const startRes = await apiAdStart(today);
         if (!startRes || !startRes.nonce) {
           return false;
         }
 
-        // 2. Show Monetag Rewarded Interstitial; rejects immediately if unavailable or closed early
-        await showMonetagRewardedAd();
+        // 2. Show AdsGram Rewarded Ad (blockId 64921); never credit unless SDK confirms completion
+        const adRes = await showAdsgramRewardedAd({ blockId: ADSGRAM_BLOCK_ID });
+        if (!adRes || adRes.completed !== true) {
+          setAdError(adRes?.error || 'Advertisement could not be completed. Please try again.');
+          return false;
+        }
 
-        // 3. Only after ad completion resolves, claim reward from authenticated backend
-        const rewardRes = await apiAdReward(startRes.nonce, '', today);
+        // 3. Only after AdsGram completion, claim reward from authenticated backend
+        const rewardRes = await apiAdReward(
+          startRes.nonce,
+          adRes.postbackSignature || '',
+          today
+        );
         if (!rewardRes || !rewardRes.ok) {
           return false;
         }

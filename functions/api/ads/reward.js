@@ -34,9 +34,8 @@ export async function onRequestPost(context) {
   }
 
   // If AD_POSTBACK_SECRET is configured, require & verify HMAC signature strictly.
-  // Note: Monetag client SDK (`show_12452964()`) does not emit client-side cryptographic postback tokens;
-  // when used without AD_POSTBACK_SECRET, server-side nonces, dwell timing, rate limits, unique daily locks,
-  // and atomic D1 transactions enforce daily limits & anti-abuse protection.
+  // Otherwise, Watch Ad & Earn relies on AdsGram block 64921 SDK completion plus server-issued nonces,
+  // dwell timing, fail-closed rate limits, unique daily locks, and atomic D1 transactions.
   if (hasPostbackSecret) {
     const postbackSig =
       typeof body.postbackSignature === 'string' ? body.postbackSignature.trim() : '';
