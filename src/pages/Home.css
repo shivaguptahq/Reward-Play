@@ -4,26 +4,30 @@
   gap: var(--rp-space-4);
 }
 
-/* Header */
+/* Header: Avatar -> 9px -> "Reward Play" -> flex space -> Balance Pill -> Bell */
 .home-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 
 .home-header-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
   min-width: 0;
+  flex: 1;
 }
 
-.home-brand {
+.home-avatar-tap {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  margin-left: -3px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  justify-content: center;
+  border-radius: 50%;
 }
 
 .home-brand-name {
@@ -32,21 +36,8 @@
   letter-spacing: -0.02em;
   color: var(--rp-green-deep);
   white-space: nowrap;
-}
-
-.home-avatar-tap {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  transition: transform 150ms var(--rp-ease);
-}
-
-.home-avatar-tap:active {
-  transform: scale(0.94);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .home-header-right {
@@ -71,11 +62,6 @@
   color: var(--rp-text);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  transition: transform 150ms var(--rp-ease);
-}
-
-.home-balance-pill:active {
-  transform: scale(0.96);
 }
 
 .home-bell-btn {
@@ -177,11 +163,6 @@
   border: 1px solid rgba(15, 77, 46, 0.12);
   border-radius: var(--rp-radius-card);
   box-shadow: var(--rp-shadow-sm);
-  transition: transform 160ms var(--rp-ease);
-}
-
-.home-streak-card:active {
-  transform: scale(0.985);
 }
 
 .home-streak-text {
@@ -246,11 +227,6 @@
   border: 1px solid var(--rp-border);
   box-shadow: var(--rp-shadow-sm);
   text-align: left;
-  transition: transform 160ms var(--rp-ease);
-}
-
-.home-feature-tile:active {
-  transform: scale(0.975);
 }
 
 .home-feature-tile--gold {
@@ -261,12 +237,18 @@
 .home-feature-icon {
   width: 44px;
   height: 44px;
+  min-width: 44px;
   border-radius: 14px;
   background: var(--rp-green-soft);
   color: var(--rp-green-deep);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.home-feature-tile--gold .home-feature-icon {
+  background: rgba(255, 255, 255, 0.78);
+  color: #8A5300;
 }
 
 .home-feature-title {
@@ -281,18 +263,38 @@
   color: var(--rp-text-muted);
 }
 
+/* Stacked Action Cards (Watch Ads & Earn, Complete Tasks & Earn) */
+.home-action-card {
+  width: 100%;
+  min-height: 76px;
+  padding: 14px;
+  border-radius: var(--rp-radius-card);
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  box-shadow: var(--rp-shadow-sm);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.home-action-copy {
+  flex: 1;
+  min-width: 0;
+}
+
 @media (max-width: 359px) {
   .home-header {
     gap: 4px;
   }
   .home-header-left {
-    gap: 2px;
+    gap: 7px;
   }
   .home-brand-name {
-    font-size: 15px;
+    font-size: 16px;
   }
   .home-balance-pill {
-    padding: 4px 9px;
+    padding: 5px 9px;
     font-size: 13px;
   }
   .home-hero {

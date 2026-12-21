@@ -19,10 +19,10 @@ function getInitial(user) {
   return trimmed ? trimmed.charAt(0).toUpperCase() : 'P';
 }
 
-export function UserAvatar({ user, size = 36, className = '' }) {
-  const [imgFailed, setImgFailed] = useState(false);
+export function UserAvatar({ user, size = 38, className = '' }) {
   const photoUrl = resolveTelegramPhotoUrl(user);
-  const showPhoto = Boolean(photoUrl) && !imgFailed;
+  const [failedUrl, setFailedUrl] = useState('');
+  const showPhoto = Boolean(photoUrl) && failedUrl !== photoUrl;
   const initial = getInitial(user);
 
   return (
@@ -34,13 +34,14 @@ export function UserAvatar({ user, size = 36, className = '' }) {
         borderRadius: '50%',
         backgroundColor: 'var(--rp-green-deep)',
         border: '2px solid var(--rp-lime)',
+        boxShadow: '0 3px 10px rgba(15, 77, 46, 0.2)',
         color: '#FFFFFF',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
         fontWeight: 900,
-        fontSize: Math.max(14, Math.round(size * 0.44)),
+        fontSize: Math.max(15, Math.round(size * 0.44)),
         lineHeight: 1,
         flexShrink: 0,
         userSelect: 'none',
@@ -49,9 +50,10 @@ export function UserAvatar({ user, size = 36, className = '' }) {
     >
       {showPhoto ? (
         <img
+          key={photoUrl}
           src={photoUrl}
           alt=""
-          onError={() => setImgFailed(true)}
+          onError={() => setFailedUrl(photoUrl)}
           style={{
             width: '100%',
             height: '100%',

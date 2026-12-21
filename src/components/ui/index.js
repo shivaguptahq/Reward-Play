@@ -10,3 +10,4 @@ export { Skeleton } from './Skeleton.jsx';
 export { EmptyState } from './EmptyState.jsx';
 export { ErrorState } from './ErrorState.jsx';
 export { AnimatedNumber } from './AnimatedNumber.jsx';
+export { SpongySwitch } from './SpongySwitch.jsx';

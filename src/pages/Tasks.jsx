@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Clock, Flame, Gamepad2, Play, RotateCcw, Trophy, Users } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Clock, Flame, Gamepad2, Play, RotateCcw, Trophy, Users } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { useTasks } from '../hooks/useTasks.js';
+import { useTelegramBackButton } from '../hooks/useTelegramBackButton.js';
 import { getCheckInSummary } from '../constants/checkin.js';
 import { GiftBoxArt, TrophyArt } from '../components/art/GameArt.jsx';
 import { Card, EmptyState, Tabs, TaskRow } from '../components/ui/index.js';
@@ -23,7 +25,7 @@ function getIstResetCountdown(mode) {
   const next = new Date(istNow);
   next.setUTCHours(24, 0, 0, 0);
   if (mode === 'weekly') {
-    const day = istNow.getUTCDay(); // 0 Sun .. 6 Sat
+    const day = istNow.getUTCDay();
     const daysUntilMon = day === 0 ? 1 : 8 - day;
     next.setUTCDate(istNow.getUTCDate() + (daysUntilMon === 0 ? 7 : daysUntilMon));
   }
@@ -37,6 +39,7 @@ function getIstResetCountdown(mode) {
 
 export default function Tasks() {
   const nav = useNavigate();
+  const location = useLocation();
   const { state, isBrowserDemo } = useRewards();
   const {
     sortedTasks,
@@ -58,6 +61,18 @@ export default function Tasks() {
   const [demoWeeklyClaimed, setDemoWeeklyClaimed] = useState(false);
   const [demoAdRetryDone, setDemoAdRetryDone] = useState(false);
   const [countdown, setCountdown] = useState(() => getIstResetCountdown('daily'));
+  const [highlightAd, setHighlightAd] = useState(() => Boolean(location.state?.highlightAd));
+  const adRowRef = useRef(null);
+
+  const goHome = useCallback(() => nav('/'), [nav]);
+  useTelegramBackButton(true, goHome);
+
+  useEffect(() => {
+    if (!highlightAd) return undefined;
+    adRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const t = setTimeout(() => setHighlightAd(false), 1800);
+    return () => clearTimeout(t);
+  }, [highlightAd]);
 
   useEffect(() => {
     const refresh = () => setCountdown(getIstResetCountdown(tab === 'weekly' ? 'weekly' : 'daily'));
@@ -72,16 +87,26 @@ export default function Tasks() {
   const totalDiamondsToday = snakeItem?.vm?.eaten || 0;
 
   return (
-    <div className="tasks-page page-enter">
-      {/* Header */}
+    <div className="tasks-page">
+      {/* Header with Back Button returning to Home */}
       <header className="tasks-header">
-        <div>
-          <h1 className="rp-title">Tasks</h1>
-          <p className="muted" style={{ marginTop: 4 }}>
-            Complete tasks &amp; earn diamonds
-          </p>
+        <div className="tasks-header-left">
+          <button
+            type="button"
+            className="rp-btn rp-btn--icon"
+            aria-label="Back to Home"
+            onClick={goHome}
+          >
+            <ArrowLeft size={20} color="var(--rp-green-deep)" />
+          </button>
+          <div>
+            <h1 className="rp-title">Tasks</h1>
+            <p className="muted" style={{ marginTop: 2 }}>
+              Complete tasks &amp; earn rewards
+            </p>
+          </div>
         </div>
-        <GiftBoxArt size={58} />
+        <GiftBoxArt size={52} />
       </header>
 
       {/* Segmented Tabs */}
@@ -125,36 +150,43 @@ export default function Tasks() {
           )}
 
           {adItem && (
-            <TaskRow
-              icon={<Play size={22} />}
-              title={
-                isBrowserDemo
-                  ? demoAdRetryDone
-                    ? 'Watch 1 Ad (Retry Ready)'
+            <motion.div
+              ref={adRowRef}
+              className={highlightAd ? 'tasks-row-highlight' : ''}
+              animate={highlightAd ? { scale: [1, 1.02, 1] } : { scale: 1 }}
+              transition={{ duration: 0.45 }}
+            >
+              <TaskRow
+                icon={<Play size={22} />}
+                title={
+                  isBrowserDemo
+                    ? demoAdRetryDone
+                      ? 'Watch 1 Ad (Retry Ready)'
+                      : 'Watch 1 Ad for Game Retry'
                     : 'Watch 1 Ad for Game Retry'
-                  : 'Watch 1 Ad for Game Retry'
-              }
-              rewardText="+1 Game Retry"
-              rewardIcon={<RotateCcw size={14} color="var(--rp-green)" />}
-              status={
-                !isBrowserDemo
-                  ? 'locked'
-                  : demoAdRetryDone
-                  ? 'claimed'
-                  : 'go'
-              }
-              actionLabel={
-                !isBrowserDemo
-                  ? 'Unavailable'
-                  : demoAdRetryDone
-                  ? 'Claimed'
-                  : 'Go'
-              }
-              disabled={!isBrowserDemo}
-              onAction={() => {
-                if (isBrowserDemo) setDemoAdRetryDone(true);
-              }}
-            />
+                }
+                rewardText="+1 Game Retry"
+                rewardIcon={<RotateCcw size={14} color="var(--rp-green)" />}
+                status={
+                  !isBrowserDemo
+                    ? 'locked'
+                    : demoAdRetryDone
+                    ? 'claimed'
+                    : 'go'
+                }
+                actionLabel={
+                  !isBrowserDemo
+                    ? 'Unavailable'
+                    : demoAdRetryDone
+                    ? 'Claimed'
+                    : 'Go'
+                }
+                disabled={!isBrowserDemo}
+                onAction={() => {
+                  if (isBrowserDemo) setDemoAdRetryDone(true);
+                }}
+              />
+            </motion.div>
           )}
 
           <TaskRow
@@ -173,7 +205,7 @@ export default function Tasks() {
             onAction={() => nav('/streak')}
           />
 
-          {/* Gold Score / Daily Bonus Milestone Card */}
+          {/* Gold Score / Daily Milestone Card */}
           <TaskRow
             gold
             icon={<TrophyArt size={28} />}

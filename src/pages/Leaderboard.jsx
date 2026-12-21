@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { motion } from 'motion/react';
 import { Calendar, Trophy } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
+import { RP_EASE } from '../styles/motion.js';
 import { CrownArt, LeaderboardAvatar } from '../components/art/GameArt.jsx';
 import { EmptyState } from '../components/ui/index.js';
 import './Leaderboard.css';
@@ -92,7 +94,15 @@ export default function Leaderboard() {
                 </div>
                 <div className="lb-pod-name">{player.name}</div>
                 <div className="lb-pod-score">{player.score.toLocaleString()}</div>
-                <div className={`lb-pod-block lb-pod-block--${rank}`}>{rank}</div>
+                <motion.div
+                  className={`lb-pod-block lb-pod-block--${rank}`}
+                  style={{ transformOrigin: 'bottom' }}
+                  initial={{ scaleY: 0.35, opacity: 0.45 }}
+                  animate={{ scaleY: 1, opacity: 1 }}
+                  transition={{ duration: 0.32, delay: rank * 0.05, ease: RP_EASE }}
+                >
+                  {rank}
+                </motion.div>
               </div>
             ))}
           </div>

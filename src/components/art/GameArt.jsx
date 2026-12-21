@@ -320,34 +320,3 @@ export function LeaderboardAvatar({ seed = 0, size = 44, className = '' }) {
     </svg>
   );
 }
-
-export function SpinWheelArt({ size = 44, className = '' }) {
-  const uid = useId();
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${uid}-rim`} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFE17D" />
-          <stop offset="100%" stopColor="#D89112" />
-        </linearGradient>
-      </defs>
-      {/* Outer Rim */}
-      <circle cx="32" cy="34" r="24" fill={`url(#${uid}-rim)`} />
-      <circle cx="32" cy="34" r="20.5" fill="#0F4D2E" />
-      {/* 6 Colored Segments */}
-      <path d="M32 34L32 14A20 20 0 0 1 49.3 24Z" fill="#1E9BF0" />
-      <path d="M32 34L49.3 24A20 20 0 0 1 49.3 44Z" fill="#B8E661" />
-      <path d="M32 34L49.3 44A20 20 0 0 1 32 54Z" fill="#F5B82E" />
-      <path d="M32 34L32 54A20 20 0 0 1 14.7 44Z" fill="#1F7A45" />
-      <path d="M32 34L14.7 44A20 20 0 0 1 14.7 24Z" fill="#FF785A" />
-      <path d="M32 34L14.7 24A20 20 0 0 1 32 14Z" fill="#2BB673" />
-      {/* Glossy top-left arc */}
-      <path d="M16 26C19 18 26 14 35 14" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="2.5" strokeLinecap="round" />
-      {/* Center Hub */}
-      <circle cx="32" cy="34" r="7" fill="#FFFDF5" stroke="#0F4D2E" strokeWidth="2.5" />
-      <circle cx="32" cy="34" r="2.6" fill="#1F7A45" />
-      {/* Top Pointer */}
-      <path d="M32 16L25.5 5.5H38.5L32 16Z" fill="#F5B82E" stroke="#FFFDF5" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  );
-}

@@ -1,12 +1,23 @@
-import { Home, Gamepad2, ClipboardCheck, Trophy, Wallet } from 'lucide-react';
+import { Home, Gamepad2, Trophy, Wallet } from 'lucide-react';
+import { motion } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { RP_SPRINGS } from '../../styles/motion.js';
 import './BottomNav.css';
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Home', icon: Home, match: (p) => p === '/' },
+  {
+    path: '/',
+    label: 'Home',
+    icon: Home,
+    match: (p) => p === '/' || p === '/tasks' || p === '/task',
+  },
   { path: '/games', label: 'Games', icon: Gamepad2, match: (p) => p.startsWith('/games') },
-  { path: '/tasks', label: 'Tasks', icon: ClipboardCheck, match: (p) => p === '/tasks' || p === '/task' },
-  { path: '/leaderboard', label: 'Ranks', icon: Trophy, match: (p) => p.startsWith('/leaderboard') },
+  {
+    path: '/leaderboard',
+    label: 'Leaderboard',
+    icon: Trophy,
+    match: (p) => p.startsWith('/leaderboard'),
+  },
   {
     path: '/wallet',
     label: 'Wallet',
@@ -36,13 +47,25 @@ export default function BottomNav() {
               className={`rp-nav-tab ${active ? 'rp-nav-tab--active' : ''}`.trim()}
               onClick={() => nav(item.path)}
               aria-current={active ? 'page' : undefined}
-              aria-label={item.path === '/leaderboard' ? 'Leaderboard' : item.label}
+              aria-label={item.label}
             >
-              {active && <span className="rp-nav-indicator" aria-hidden="true" />}
-              <Icon size={21} strokeWidth={active ? 2.6 : 2} />
-              <span className="rp-nav-label">
-                {item.path === '/leaderboard' ? 'Leaderboard' : item.label}
-              </span>
+              {active && (
+                <motion.span
+                  layoutId="rp-nav-indicator"
+                  className="rp-nav-indicator"
+                  transition={RP_SPRINGS.navPill}
+                  aria-hidden="true"
+                />
+              )}
+              <motion.span
+                initial={false}
+                animate={active ? { y: [0, -3, 0], scale: [1, 1.12, 1] } : { y: 0, scale: 1 }}
+                transition={{ duration: 0.24 }}
+                style={{ display: 'inline-flex' }}
+              >
+                <Icon size={21} strokeWidth={active ? 2.6 : 2} />
+              </motion.span>
+              <span className="rp-nav-label">{item.label}</span>
             </button>
           );
         })}

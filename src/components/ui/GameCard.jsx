@@ -1,4 +1,6 @@
+import { motion } from 'motion/react';
 import { ChevronRight } from 'lucide-react';
+import { RP_SPRINGS } from '../../styles/motion.js';
 import {
   BlockPuzzleArt,
   DiamondArt,
@@ -21,10 +23,13 @@ function renderGameArtwork(gameId) {
 
 export function GameCard({ game, playsLeftText, onPlay, compact = false }) {
   return (
-    <button
+    <motion.button
       type="button"
       className="rp-game-card"
       onClick={() => onPlay(game)}
+      whileTap={{ scale: 0.97, y: -1 }}
+      whileHover={{ y: -2 }}
+      transition={RP_SPRINGS.press}
       aria-label={`Play ${game.title}, reward ${game.rewardRange} diamonds`}
     >
       <div className="rp-game-card-art">
@@ -43,6 +48,6 @@ export function GameCard({ game, playsLeftText, onPlay, compact = false }) {
           <ChevronRight size={20} strokeWidth={3} />
         </span>
       </div>
-    </button>
+    </motion.button>
   );
 }

@@ -1,17 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Icon } from '@iconify/react';
+import prizeWheelIcon from '@iconify-icons/nodo/prize-wheel';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Bell, ChevronRight, Users } from 'lucide-react';
+import { ArrowRight, Bell, ChevronRight, CirclePlay, ListChecks, Users } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { GAMES_CATALOG } from '../config/games.js';
 import { getCheckInSummary } from '../constants/checkin.js';
+import { RP_EASE, RP_SPRINGS, useShouldAnimate } from '../styles/motion.js';
 import {
   ControllerArt,
   DiamondArt,
   FlameArt,
-  SpinWheelArt,
 } from '../components/art/GameArt.jsx';
 import { UserAvatar } from '../components/art/UserAvatar.jsx';
 import {
+  AnimatedNumber,
   Button,
   Card,
   EmptyState,
@@ -22,26 +26,61 @@ import {
 import SpinWheelModal from '../components/SpinWheelModal.jsx';
 import './Home.css';
 
-function formatCompactBalance(val) {
+function formatCompactParts(val) {
   const num = Number(val);
-  if (!Number.isFinite(num) || num <= 0) return '0';
-  if (num >= 10000) {
-    return new Intl.NumberFormat('en', {
-      notation: 'compact',
-      maximumFractionDigits: 1,
-    }).format(num);
+  if (!Number.isFinite(num) || num <= 0) {
+    return { compactText: null, numeric: 0, decimals: 0 };
   }
-  return Number.isInteger(num)
-    ? num.toLocaleString()
-    : Number(num.toFixed(1)).toLocaleString();
+  if (num >= 10000) {
+    return {
+      compactText: new Intl.NumberFormat('en', {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(num),
+      numeric: num,
+      decimals: 0,
+    };
+  }
+  return {
+    compactText: null,
+    numeric: num,
+    decimals: Number.isInteger(num) ? 0 : 1,
+  };
 }
 
 export default function Home() {
   const nav = useNavigate();
   const { balance, user, state, authStatus, authError, isBrowserDemo, bootstrapAuth } = useRewards();
+  const shouldAnimate = useShouldAnimate(state.settings?.animations !== false);
+
   const [spinOpen, setSpinOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mountNow] = useState(() => Date.now());
+  const [diamondPopKey, setDiamondPopKey] = useState(0);
+  const [spinPressed, setSpinPressed] = useState(false);
+  const [adsArrowNudge, setAdsArrowNudge] = useState(false);
+  const [tasksArrowNudge, setTasksArrowNudge] = useState(false);
+
+  const [runStagger] = useState(() => {
+    if (typeof sessionStorage === 'undefined') return true;
+    const seen = sessionStorage.getItem('rp_home_stagger_seen');
+    if (!seen) {
+      sessionStorage.setItem('rp_home_stagger_seen', '1');
+      return true;
+    }
+    return false;
+  });
+
+  const prevBalanceRef = useRef(balance);
+  useEffect(() => {
+    if (balance > prevBalanceRef.current) {
+      const id = requestAnimationFrame(() => setDiamondPopKey((k) => k + 1));
+      prevBalanceRef.current = balance;
+      return () => cancelAnimationFrame(id);
+    }
+    prevBalanceRef.current = balance;
+    return undefined;
+  }, [balance]);
 
   const checkInSummary = getCheckInSummary(state.checkIn);
   const streakCount = checkInSummary.claimedDays.length;
@@ -67,46 +106,93 @@ export default function Home() {
     return items;
   }, [checkInSummary, lastFreeSpinAt, mountNow]);
 
+  const prevNotifCountRef = useRef(notifications.length);
+  const [bellSwingKey, setBellSwingKey] = useState(0);
+  useEffect(() => {
+    if (notifications.length > prevNotifCountRef.current) {
+      const id = requestAnimationFrame(() => setBellSwingKey((k) => k + 1));
+      prevNotifCountRef.current = notifications.length;
+      return () => cancelAnimationFrame(id);
+    }
+    prevNotifCountRef.current = notifications.length;
+    return undefined;
+  }, [notifications.length]);
+
+  const balParts = formatCompactParts(balance);
+  const staggerProps = (idx) =>
+    runStagger && shouldAnimate
+      ? {
+          initial: { opacity: 0, y: 10 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.22, delay: idx * 0.045, ease: RP_EASE },
+        }
+      : {};
+
   return (
-    <div className="home-page page-enter">
-      {/* 1. Header: Logo + "Reward Play" + Profile Avatar (left) | Balance Pill + Bell (right) */}
+    <div className="home-page">
+      {/* 1. Header: Avatar + "Reward Play" | Balance Pill + Bell */}
       <header className="home-header">
         <div className="home-header-left">
-          <div className="home-brand">
-            <DiamondArt size={24} />
-            <span className="home-brand-name">Reward Play</span>
-          </div>
-
-          <button
+          <motion.button
             type="button"
             className="home-avatar-tap"
             aria-label="Open Profile"
+            whileTap={{ scale: 0.94 }}
+            transition={RP_SPRINGS.press}
             onClick={() => nav('/profile')}
           >
-            <UserAvatar user={user} size={36} />
-          </button>
+            <UserAvatar user={user} size={38} />
+          </motion.button>
+          <span className="home-brand-name">Reward Play</span>
         </div>
 
         <div className="home-header-right">
-          <button
+          <motion.button
             type="button"
             className="home-balance-pill"
-            aria-label={`Withdrawable balance ${balance.toFixed(2)} diamonds. Open Wallet`}
+            aria-label={`Balance ${balance.toFixed(2)} diamonds. Open Wallet`}
+            whileTap={{ scale: 0.96 }}
+            transition={RP_SPRINGS.press}
             onClick={() => nav('/wallet')}
           >
-            <DiamondArt size={18} />
-            <span className="tabular">{formatCompactBalance(balance)}</span>
-          </button>
+            <motion.span
+              key={diamondPopKey}
+              initial={diamondPopKey > 0 ? { scale: 0.85 } : false}
+              animate={diamondPopKey > 0 ? { scale: [1, 1.28, 1] } : { scale: 1 }}
+              transition={RP_SPRINGS.pop}
+              style={{ display: 'inline-flex' }}
+            >
+              <DiamondArt size={18} />
+            </motion.span>
+            {balParts.compactText ? (
+              <span className="tabular">{balParts.compactText}</span>
+            ) : (
+              <AnimatedNumber value={balParts.numeric} decimals={balParts.decimals} />
+            )}
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             className="rp-btn rp-btn--icon home-bell-btn"
             aria-label="Notifications"
+            whileTap={{ scale: 0.94 }}
+            transition={RP_SPRINGS.press}
             onClick={() => setNotifOpen(true)}
           >
-            <Bell size={20} strokeWidth={2.2} color="var(--rp-green-deep)" />
+            <motion.span
+              key={bellSwingKey}
+              animate={
+                bellSwingKey > 0
+                  ? { rotate: [0, -14, 12, -8, 4, 0] }
+                  : { rotate: 0 }
+              }
+              transition={{ duration: 0.45 }}
+              style={{ display: 'inline-flex', transformOrigin: 'top center' }}
+            >
+              <Bell size={20} strokeWidth={2.2} color="var(--rp-green-deep)" />
+            </motion.span>
             {notifications.length > 0 && <span className="home-unread-dot" aria-hidden="true" />}
-          </button>
+          </motion.button>
         </div>
       </header>
 
@@ -119,8 +205,12 @@ export default function Home() {
         />
       )}
 
-      {/* 2. Deep Green Hero Banner */}
-      <section className="home-hero" aria-label="Play Earn Withdraw">
+      {/* 2. Hero Card (unchanged layout, gentle controller float) */}
+      <motion.section
+        className="home-hero"
+        aria-label="Play Earn Withdraw"
+        {...staggerProps(0)}
+      >
         <svg className="home-hero-wave" viewBox="0 0 240 160" fill="none" aria-hidden="true">
           <path
             d="M40 160C45 96 108 62 156 26C188 2 222 0 240 8V160H40Z"
@@ -139,20 +229,42 @@ export default function Home() {
           </Button>
         </div>
 
-        <div className="home-hero-visual" aria-hidden="true">
+        <motion.div
+          className="home-hero-visual"
+          aria-hidden="true"
+          animate={shouldAnimate ? { y: [0, -4, 0] } : { y: 0 }}
+          transition={
+            shouldAnimate
+              ? { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }
+              : undefined
+          }
+        >
           <DiamondArt size={30} className="home-hero-diamond-top" />
           <ControllerArt size={86} />
           <DiamondArt size={22} className="home-hero-diamond-sm" />
-        </div>
-      </section>
+        </motion.div>
+      </motion.section>
 
-      {/* 3. Daily Streak Strip (opens /streak full screen) */}
-      <button
+      {/* 3. Streak Card (subtle flame flicker) */}
+      <motion.button
         type="button"
         className="home-streak-card"
+        whileTap={{ scale: 0.98 }}
+        transition={RP_SPRINGS.press}
         onClick={() => nav('/streak')}
+        {...staggerProps(1)}
       >
-        <FlameArt size={40} />
+        <motion.span
+          animate={shouldAnimate ? { scale: [1, 1.06, 0.98, 1] } : { scale: 1 }}
+          transition={
+            shouldAnimate
+              ? { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
+              : undefined
+          }
+          style={{ display: 'inline-flex', flexShrink: 0 }}
+        >
+          <FlameArt size={40} />
+        </motion.span>
         <div className="home-streak-text">
           <div className="home-streak-title">
             {streakCount} Day Streak {streakCount > 0 ? `(${streakCount}/7)` : ''}
@@ -166,10 +278,10 @@ export default function Home() {
           </div>
         </div>
         <ChevronRight size={20} color="var(--rp-green-deep)" strokeWidth={2.6} />
-      </button>
+      </motion.button>
 
       {/* 4. Popular Games */}
-      <section aria-label="Popular Games">
+      <motion.section aria-label="Popular Games" {...staggerProps(2)}>
         <div className="home-section-head">
           <h2 className="rp-heading">Popular Games</h2>
           <button type="button" className="home-see-all" onClick={() => nav('/games')}>
@@ -189,13 +301,15 @@ export default function Home() {
             />
           ))}
         </div>
-      </section>
+      </motion.section>
 
-      {/* 5. Refer & Earn + Free Spin */}
-      <section className="home-duo-grid" aria-label="Extras">
-        <button
+      {/* 5 & 6. Refer & Earn + Free Spin */}
+      <motion.section className="home-duo-grid" aria-label="Quick Actions" {...staggerProps(3)}>
+        <motion.button
           type="button"
           className="home-feature-tile"
+          whileTap={{ scale: 0.97 }}
+          transition={RP_SPRINGS.press}
           onClick={() => nav('/referral')}
         >
           <div className="home-feature-icon" aria-hidden="true">
@@ -205,20 +319,94 @@ export default function Home() {
             <div className="home-feature-title">Refer &amp; Earn</div>
             <div className="home-feature-sub">Invite friends for +10 Diamonds</div>
           </div>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
           type="button"
           className="home-feature-tile home-feature-tile--gold"
+          whileTap={{ scale: 0.97 }}
+          transition={RP_SPRINGS.press}
+          onPointerDown={() => setSpinPressed(true)}
+          onPointerUp={() => setSpinPressed(false)}
+          onPointerLeave={() => setSpinPressed(false)}
+          onPointerCancel={() => setSpinPressed(false)}
           onClick={() => setSpinOpen(true)}
         >
-          <SpinWheelArt size={44} />
+          <div className="home-feature-icon" aria-hidden="true">
+            <motion.span
+              animate={{ rotate: spinPressed ? -28 : 0 }}
+              transition={RP_SPRINGS.press}
+              style={{ display: 'inline-flex' }}
+            >
+              <Icon icon={prizeWheelIcon} width={25} height={25} />
+            </motion.span>
+          </div>
           <div>
             <div className="home-feature-title">Free Spin</div>
             <div className="home-feature-sub">Try your daily spin wheel</div>
           </div>
-        </button>
-      </section>
+        </motion.button>
+      </motion.section>
+
+      {/* 7. Watch Ads & Earn Card (new) */}
+      <motion.button
+        type="button"
+        className="home-action-card"
+        whileTap={{ scale: 0.98 }}
+        transition={RP_SPRINGS.press}
+        onPointerDown={() => setAdsArrowNudge(true)}
+        onPointerUp={() => setAdsArrowNudge(false)}
+        onPointerLeave={() => setAdsArrowNudge(false)}
+        onPointerCancel={() => setAdsArrowNudge(false)}
+        onClick={() => nav('/tasks', { state: { highlightAd: true } })}
+        {...staggerProps(4)}
+      >
+        <div className="home-feature-icon" aria-hidden="true">
+          <CirclePlay size={22} strokeWidth={2.4} />
+        </div>
+        <div className="home-action-copy">
+          <div className="home-feature-title">Watch Ads &amp; Earn</div>
+          <div className="home-feature-sub">Open tasks to watch and unlock rewards</div>
+        </div>
+        <motion.span
+          animate={{ x: adsArrowNudge ? 4 : 0 }}
+          transition={RP_SPRINGS.press}
+          style={{ display: 'inline-flex' }}
+          aria-hidden="true"
+        >
+          <ChevronRight size={20} color="var(--rp-green-deep)" strokeWidth={2.6} />
+        </motion.span>
+      </motion.button>
+
+      {/* 8. Complete Tasks & Earn Card (new) */}
+      <motion.button
+        type="button"
+        className="home-action-card"
+        whileTap={{ scale: 0.98 }}
+        transition={RP_SPRINGS.press}
+        onPointerDown={() => setTasksArrowNudge(true)}
+        onPointerUp={() => setTasksArrowNudge(false)}
+        onPointerLeave={() => setTasksArrowNudge(false)}
+        onPointerCancel={() => setTasksArrowNudge(false)}
+        onClick={() => nav('/tasks')}
+        {...staggerProps(5)}
+      >
+        <div className="home-feature-icon" aria-hidden="true">
+          <ListChecks size={22} strokeWidth={2.4} />
+        </div>
+        <div className="home-action-copy">
+          <div className="home-feature-title">Complete Tasks &amp; Earn</div>
+          <div className="home-feature-sub">Finish simple tasks and collect rewards</div>
+        </div>
+        <motion.span
+          animate={{ x: tasksArrowNudge ? 4 : 0 }}
+          transition={RP_SPRINGS.press}
+          style={{ display: 'inline-flex' }}
+          aria-hidden="true"
+        >
+          <ChevronRight size={20} color="var(--rp-green-deep)" strokeWidth={2.6} />
+        </motion.span>
+      </motion.button>
 
       <SpinWheelModal open={spinOpen} onClose={() => setSpinOpen(false)} />
 

@@ -532,3 +532,39 @@
   border-color: rgba(214, 69, 69, 0.32);
   background: var(--rp-danger-soft);
 }
+
+/* Spongy Toggle Switch */
+.rp-switch {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  min-width: 52px;
+  padding: 3px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.rp-switch:focus-visible {
+  outline: 2px solid var(--rp-green-deep);
+  outline-offset: 2px;
+}
+
+.rp-switch--off {
+  background: #C4CFC6;
+}
+
+.rp-switch--on {
+  background: var(--rp-green);
+  box-shadow: 0 0 0 3px rgba(184, 230, 97, 0.38);
+}
+
+.rp-switch-knob {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(15, 77, 46, 0.28);
+  display: block;
+}

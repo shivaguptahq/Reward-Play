@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Clock, Lock } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { CHECKIN_REWARDS, getCheckInSummary } from '../constants/checkin.js';
 import { useTelegramBackButton } from '../hooks/useTelegramBackButton.js';
+import { RP_SPRINGS, useShouldAnimate } from '../styles/motion.js';
 import { DiamondArt, FlameArt } from '../components/art/GameArt.jsx';
 import { Button } from '../components/ui/index.js';
 import './Streak.css';
+
+const BURST_OFFSETS = [
+  { x: -46, y: -32 },
+  { x: 46, y: -30 },
+  { x: -54, y: 12 },
+  { x: 54, y: 14 },
+  { x: 0, y: -50 },
+];
 
 function getNextUtcResetCountdown(nowMs) {
   const d = new Date(nowMs);
@@ -28,10 +38,12 @@ function getNextUtcResetCountdown(nowMs) {
 export default function Streak() {
   const nav = useNavigate();
   const { state, claimCheckIn } = useRewards();
+  const shouldAnimate = useShouldAnimate(state.settings?.animations !== false);
 
   const [claiming, setClaiming] = useState(false);
   const [claimSuccess, setClaimSuccess] = useState('');
   const [claimError, setClaimError] = useState('');
+  const [celebrateBurst, setCelebrateBurst] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const handleBack = useCallback(() => {
@@ -67,6 +79,9 @@ export default function Streak() {
       const res = await claimCheckIn(nextUnclaimedDay, activeReward);
       if (res && res.success) {
         setClaimSuccess(`+${res.reward} Diamonds claimed and added to your balance!`);
+        if (shouldAnimate) {
+          setCelebrateBurst((n) => n + 1);
+        }
       } else {
         setClaimError(res?.message || 'Unable to claim today’s reward. Please try again.');
       }
@@ -79,7 +94,7 @@ export default function Streak() {
   const canClaimNow = !allClaimed && !alreadyClaimedToday && nextUnclaimedDay !== null;
 
   return (
-    <div className="streak-page page-enter">
+    <div className="streak-page">
       <header className="streak-header">
         <button
           type="button"
@@ -96,7 +111,21 @@ export default function Streak() {
       </header>
 
       <section className="streak-hero" aria-label="Current streak">
-        <FlameArt size={78} />
+        <div className="streak-burst-wrap">
+          <FlameArt size={78} />
+          {celebrateBurst > 0 &&
+            BURST_OFFSETS.map((pos, idx) => (
+              <motion.span
+                key={`${celebrateBurst}-${idx}`}
+                className="streak-burst-particle"
+                initial={{ opacity: 1, scale: 0.4, x: 0, y: 0 }}
+                animate={{ opacity: 0, scale: 1.15, x: pos.x, y: pos.y }}
+                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <DiamondArt size={18} />
+              </motion.span>
+            ))}
+        </div>
         <div className="streak-count tabular">
           {claimedDays.length} {claimedDays.length === 1 ? 'Day' : 'Days'} Streak
         </div>
@@ -115,8 +144,18 @@ export default function Streak() {
           const statusLabel = isClaimed ? 'Claimed' : isToday ? 'Today' : 'Locked';
 
           return (
-            <div
+            <motion.div
               key={day}
+              animate={
+                isToday && shouldAnimate
+                  ? { scale: [1, 1.025, 1] }
+                  : { scale: 1 }
+              }
+              transition={
+                isToday && shouldAnimate
+                  ? { duration: 2.2, repeat: Infinity, ease: 'easeInOut' }
+                  : undefined
+              }
               className={`streak-day-tile ${wide ? 'streak-day-tile--wide' : ''} ${
                 isClaimed
                   ? 'streak-day-tile--claimed'
@@ -162,21 +201,36 @@ export default function Streak() {
                         : 'streak-badge--locked'
                     }`.trim()}
                   >
-                    {isClaimed && <Check size={12} strokeWidth={3} />}
+                    {isClaimed && (
+                      <motion.span
+                        initial={celebrateBurst > 0 ? { scale: 0 } : false}
+                        animate={{ scale: 1 }}
+                        transition={RP_SPRINGS.pop}
+                        style={{ display: 'inline-flex' }}
+                      >
+                        <Check size={12} strokeWidth={3} />
+                      </motion.span>
+                    )}
                     {!isClaimed && !isToday && <Lock size={11} />}
                     <span>{statusLabel}</span>
                   </span>
                 </>
               )}
-            </div>
+            </motion.div>
           );
         })}
       </section>
 
       {claimSuccess && (
-        <div className="streak-feedback streak-feedback--success" role="status">
+        <motion.div
+          className="streak-feedback streak-feedback--success"
+          role="status"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={RP_SPRINGS.pop}
+        >
           {claimSuccess}
-        </div>
+        </motion.div>
       )}
       {claimError && (
         <div className="streak-feedback streak-feedback--error" role="alert">

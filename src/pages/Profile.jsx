@@ -1,34 +1,59 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowLeft, ChevronRight, Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useRewards } from '../context/RewardContext.jsx';
-import { DIAMONDS_PER_UNIT, RUPEES_PER_UNIT } from '../constants/withdraw.js';
+import { RP_EASE } from '../styles/motion.js';
 import { DiamondArt } from '../components/art/GameArt.jsx';
 import { UserAvatar } from '../components/art/UserAvatar.jsx';
-import { Button, Card } from '../components/ui/index.js';
+import { Button, Card, SpongySwitch, Toast } from '../components/ui/index.js';
 import './Profile.css';
+
+function formatFullBalance(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  return Number.isInteger(num)
+    ? num.toLocaleString()
+    : num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 export default function Profile() {
   const nav = useNavigate();
-  const { state, setState, user, balance, isBrowserDemo } = useRewards();
+  const { state, user, balance, isBrowserDemo, updateSetting } = useRewards();
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((msg) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), 2500);
+  }, []);
+
   const displayName = user?.firstName || 'Player';
   const displayId = user?.uniqueId || 'Not authenticated';
   const xpTarget = Math.max(100, state.level * 100);
   const xpPct = Math.min(100, Math.round((state.xp / xpTarget) * 100));
-  const rupeeValue = ((balance / DIAMONDS_PER_UNIT) * RUPEES_PER_UNIT).toFixed(2);
   const settings = state.settings || { sound: true, animations: true, notifications: true };
+  const formattedBalance = formatFullBalance(balance);
+  const isVeryLargeBalance = formattedBalance.length >= 9;
 
-  const toggleSetting = (key) => {
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        [key]: !prev.settings?.[key],
-      },
-    }));
+  const handleToggleSetting = (key) => {
+    const res = updateSetting(key, !settings[key]);
+    if (res && !res.ok) {
+      showToast(res.message || 'Unable to save setting.');
+    }
   };
 
   return (
-    <div className="profile-page page-enter">
+    <div className="profile-page">
+      <Toast message={toastMsg} tone="danger" />
+
       <header className="profile-header">
         <button
           type="button"
@@ -44,7 +69,7 @@ export default function Profile() {
         <div style={{ width: 44 }} aria-hidden="true" />
       </header>
 
-      {/* A) User details directly on page background (no card/border/shadow) */}
+      {/* Top User Details directly on background */}
       <section className="profile-identity" aria-label="User Profile Details">
         <UserAvatar user={user} size={76} />
         <div className="profile-name">{displayName}</div>
@@ -54,7 +79,11 @@ export default function Profile() {
         {user?.username && <div className="profile-meta">@{user.username}</div>}
         <div className="profile-xp-wrap">
           <div className="progress">
-            <span style={{ width: `${xpPct}%` }} />
+            <motion.span
+              initial={{ width: '0%' }}
+              animate={{ width: `${xpPct}%` }}
+              transition={{ duration: 0.45, ease: RP_EASE }}
+            />
           </div>
           <div className="rp-caption tabular">
             {state.xp} / {xpTarget} XP
@@ -62,24 +91,30 @@ export default function Profile() {
         </div>
       </section>
 
-      {/* B) Only ONE Balance: Withdrawable Balance */}
-      <Card className="profile-balance-card" aria-label="Withdrawable Balance">
-        <div>
-          <div className="rp-caption">Withdrawable Balance</div>
-          <div className="row" style={{ gap: 8, marginTop: 4 }}>
-            <DiamondArt size={24} />
-            <span className="profile-balance-amt tabular">{balance.toFixed(2)}</span>
-          </div>
+      {/* Single Balance Card: Icon + Diamond Count | Withdraw Button */}
+      <Card className="profile-balance-card" aria-label="Diamond Balance">
+        <div className="profile-balance-left">
+          <DiamondArt size={28} style={{ flexShrink: 0 }} />
+          <span
+            className={`profile-balance-amt tabular ${
+              isVeryLargeBalance ? 'profile-balance-amt--compact' : ''
+            }`.trim()}
+            title={formattedBalance}
+          >
+            {formattedBalance}
+          </span>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div className="rp-caption">Rupee Value</div>
-          <div style={{ fontWeight: 900, fontSize: 15, color: 'var(--rp-green)' }} className="tabular">
-            ≈ ₹{rupeeValue}
-          </div>
-        </div>
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => nav('/wallet')}
+          style={{ flexShrink: 0 }}
+        >
+          Withdraw
+        </Button>
       </Card>
 
-      {/* C) Settings inside ONE single container with thin dividers */}
+      {/* Settings inside ONE single container */}
       <section aria-label="Settings">
         <h2 className="rp-heading" style={{ fontSize: 16, marginBottom: 10 }}>
           Settings
@@ -89,28 +124,33 @@ export default function Profile() {
             { key: 'sound', label: 'Sound effects', desc: 'In-game audio and UI feedback' },
             { key: 'animations', label: 'Animations', desc: 'Smooth motion and transitions' },
             { key: 'notifications', label: 'Notifications', desc: 'Daily streak and reward alerts' },
-          ].map((item) => (
-            <div key={item.key} className="profile-setting-row">
-              <div>
-                <div className="profile-setting-title">{item.label}</div>
-                <div className="profile-setting-desc">{item.desc}</div>
-              </div>
-              <Button
-                size="sm"
-                variant={settings[item.key] ? 'primary' : 'soft'}
-                onClick={() => toggleSetting(item.key)}
-                aria-pressed={Boolean(settings[item.key])}
+          ].map((item) => {
+            const labelId = `setting-label-${item.key}`;
+            return (
+              <div
+                key={item.key}
+                className="profile-setting-row"
+                onClick={() => handleToggleSetting(item.key)}
               >
-                {settings[item.key] ? 'On' : 'Off'}
-              </Button>
-            </div>
-          ))}
+                <div>
+                  <div id={labelId} className="profile-setting-title">
+                    {item.label}
+                  </div>
+                  <div className="profile-setting-desc">{item.desc}</div>
+                </div>
+                <SpongySwitch
+                  checked={Boolean(settings[item.key])}
+                  labelledBy={labelId}
+                  onChange={() => handleToggleSetting(item.key)}
+                />
+              </div>
+            );
+          })}
 
           {!isBrowserDemo && user?.isAdmin && (
             <button
               type="button"
               className="profile-setting-row"
-              style={{ width: '100%', textAlign: 'left' }}
               onClick={() => nav('/admin')}
             >
               <span className="row" style={{ gap: 10 }}>
@@ -119,7 +159,9 @@ export default function Profile() {
                   <span className="profile-setting-title" style={{ display: 'block' }}>
                     Admin Dashboard
                   </span>
-                  <span className="profile-setting-desc">Manage users and withdrawal requests</span>
+                  <span className="profile-setting-desc">
+                    Manage users and withdrawal requests
+                  </span>
                 </span>
               </span>
               <ChevronRight size={18} color="var(--rp-text-muted)" />

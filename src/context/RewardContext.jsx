@@ -99,6 +99,10 @@ export function RewardProvider({ children }) {
   const bootstrapInFlightRef = useRef(false);
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.animations =
+        state.settings?.animations === false ? 'off' : 'on';
+    }
     if (isBrowserDemo) {
       browserSaveSettings(state.settings);
       return;
@@ -106,9 +110,34 @@ export function RewardProvider({ children }) {
     try {
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state.settings));
     } catch {
-      // Ignore settings persistence error
+      // Handled synchronously in updateSetting
     }
   }, [isBrowserDemo, state.settings]);
+
+  const updateSetting = useCallback(
+    (key, nextValue) => {
+      const nextSettings = {
+        ...state.settings,
+        [key]: Boolean(nextValue),
+      };
+      try {
+        if (isBrowserDemo) {
+          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+          browserSaveSettings(nextSettings);
+        } else {
+          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+        }
+        setState((prev) => ({
+          ...prev,
+          settings: nextSettings,
+        }));
+        return { ok: true, settings: nextSettings };
+      } catch {
+        return { ok: false, message: 'Unable to save setting. Please try again.' };
+      }
+    },
+    [isBrowserDemo, state.settings]
+  );
 
   const applyBootstrapPayload = useCallback((payload, demoMode = false) => {
     if (!payload || !payload.ok || !payload.user) return;
@@ -601,6 +630,7 @@ export function RewardProvider({ children }) {
     addReward,
     spendCoins,
     pushNotification,
+    updateSetting,
     todayKey,
   };
 

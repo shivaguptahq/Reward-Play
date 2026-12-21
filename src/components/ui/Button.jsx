@@ -1,3 +1,5 @@
+import { motion } from 'motion/react';
+import { RP_SPRINGS } from '../../styles/motion.js';
 import './ui.css';
 
 export function Button({
@@ -22,15 +24,19 @@ export function Button({
     .filter(Boolean)
     .join(' ');
 
+  const isDisabled = Boolean(disabled || loading);
+
   return (
-    <button
+    <motion.button
       type={type}
       className={classes}
-      disabled={Boolean(disabled || loading)}
+      disabled={isDisabled}
       aria-busy={loading || undefined}
+      whileTap={isDisabled ? undefined : { scale: 0.97 }}
+      transition={RP_SPRINGS.press}
       {...rest}
     >
       {loading ? 'Please wait...' : children}
-    </button>
+    </motion.button>
   );
 }
