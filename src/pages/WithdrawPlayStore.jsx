@@ -1,14 +1,5 @@
-import WithdrawPage from '../components/WithdrawPage.jsx';
-import playStoreLogo from '../images/playstore.jpg';
+import { Navigate } from 'react-router-dom';
 
 export default function WithdrawPlayStore() {
-  return (
-    <WithdrawPage
-      method="playstore"
-      title="Play Store Redeem"
-      submitLabel="Generate Play Store Redeem Code"
-      topLogo={playStoreLogo}
-      topLogoAlt="Google Play Store"
-    />
-  );
+  return <Navigate to="/withdraw" replace />;
 }

@@ -1,0 +1,78 @@
+:root {
+  /* Brand & Surface Palette */
+  --rp-bg: #FAF7EA;
+  --rp-card: #FFFDF5;
+  --rp-card-tint: #F5F2E1;
+  --rp-green-deep: #0F4D2E;
+  --rp-green: #1F7A45;
+  --rp-green-hover: #176236;
+  --rp-green-soft: #E9F2C9;
+  --rp-lime: #B8E661;
+  --rp-lime-dark: #97CC3A;
+  --rp-gold: #F5B82E;
+  --rp-gold-soft: #FFF4D2;
+  --rp-gold-border: #F0D284;
+  --rp-diamond: #1E9BF0;
+  --rp-diamond-soft: #E4F4FF;
+  --rp-text: #13251B;
+  --rp-text-muted: #6B766E;
+  --rp-danger: #D64545;
+  --rp-danger-soft: #FDECEC;
+  --rp-border: rgba(15, 77, 46, 0.11);
+  --rp-border-strong: rgba(15, 77, 46, 0.2);
+
+  /* Typography */
+  --rp-font: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --rp-title-size: 24px;
+  --rp-heading-size: 18px;
+  --rp-body-size: 14px;
+  --rp-caption-size: 12px;
+
+  /* Spacing Scale (4, 8, 12, 16, 24, 32px) */
+  --rp-space-1: 4px;
+  --rp-space-2: 8px;
+  --rp-space-3: 12px;
+  --rp-space-4: 16px;
+  --rp-space-5: 24px;
+  --rp-space-6: 32px;
+
+  /* Radii */
+  --rp-radius-sm: 12px;
+  --rp-radius-card: 18px;
+  --rp-radius-hero: 24px;
+  --rp-radius-pill: 9999px;
+
+  /* Green-tinted Shadows */
+  --rp-shadow-sm: 0 2px 10px rgba(15, 77, 46, 0.06);
+  --rp-shadow-card: 0 8px 24px rgba(15, 77, 46, 0.08);
+  --rp-shadow-hero: 0 14px 32px rgba(15, 77, 46, 0.22);
+  --rp-shadow-pop: 0 18px 40px rgba(15, 77, 46, 0.18);
+
+  /* Motion */
+  --rp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --rp-dur: 200ms;
+
+  /* Layout & Safe Areas */
+  --rp-nav-h: 72px;
+  --rp-safe-top: max(env(safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px));
+  --rp-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+
+  /* Compatibility aliases for existing modules */
+  --primary: var(--rp-green);
+  --primary-dark: var(--rp-green-deep);
+  --primary-soft: var(--rp-green-soft);
+  --secondary: var(--rp-lime);
+  --bg: var(--rp-bg);
+  --card: var(--rp-card);
+  --text: var(--rp-text);
+  --text-muted: var(--rp-text-muted);
+  --border: var(--rp-border);
+  --success: var(--rp-green);
+  --warning: var(--rp-gold);
+  --error: var(--rp-danger);
+  --radius: var(--rp-radius-card);
+  --radius-sm: var(--rp-radius-sm);
+  --shadow: var(--rp-shadow-card);
+  --shadow-sm: var(--rp-shadow-sm);
+  --nav-h: var(--rp-nav-h);
+}

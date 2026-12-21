@@ -148,10 +148,10 @@ export default function SnakeGameModal({
     const grid = SNAKE_CONFIG.gridSize;
     const cell = cssSize / grid;
 
-    ctx.fillStyle = '#0B101D';
+    ctx.fillStyle = '#09321D';
     ctx.fillRect(0, 0, cssSize, cssSize);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.strokeStyle = 'rgba(184, 230, 97, 0.08)';
     ctx.lineWidth = 1;
     for (let i = 1; i < grid; i++) {
       const p = i * cell;
@@ -181,7 +181,7 @@ export default function SnakeGameModal({
       const sx = seg.x * cell + inset;
       const sy = seg.y * cell + inset;
       const sw = cell - inset * 2;
-      ctx.fillStyle = i === 0 ? '#35B6FF' : '#1769E8';
+      ctx.fillStyle = i === 0 ? '#B8E661' : '#359B5E';
       drawRoundedRect(ctx, sx, sy, sw, sw, sw * 0.35);
     }
 
@@ -202,9 +202,9 @@ export default function SnakeGameModal({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(8, 11, 20, 0.9)';
+      ctx.strokeStyle = 'rgba(9, 50, 29, 0.92)';
       ctx.strokeText(pop.label, px, py);
-      ctx.fillStyle = '#35B6FF';
+      ctx.fillStyle = '#B8E661';
       ctx.fillText(pop.label, px, py);
       ctx.restore();
     }
@@ -711,7 +711,7 @@ export default function SnakeGameModal({
             >
               <span className="snake-mode-badge">NEW</span>
               <div className="snake-mode-icon-wrap">
-                <Camera size={24} color="#35B6FF" />
+                <Camera size={24} color="var(--rp-green-deep)" />
               </div>
               <div className="snake-mode-card-title">Hand Gesture</div>
               <div className="snake-mode-card-desc">
@@ -725,7 +725,7 @@ export default function SnakeGameModal({
               onClick={() => handleSelectMode('touch')}
             >
               <div className="snake-mode-icon-wrap">
-                <Smartphone size={24} color="#35B6FF" />
+                <Smartphone size={24} color="var(--rp-green-deep)" />
               </div>
               <div className="snake-mode-card-title">Screen Touch</div>
               <div className="snake-mode-card-desc">
@@ -927,7 +927,7 @@ export default function SnakeGameModal({
 
                 {cameraStatus !== 'active' && (
                   <div className="snake-camera-placeholder">
-                    <Camera size={22} color="#35B6FF" />
+                    <Camera size={22} color="#B8E661" />
                     <span>
                       {cameraStatus === 'requesting'
                         ? 'Requesting permission...'

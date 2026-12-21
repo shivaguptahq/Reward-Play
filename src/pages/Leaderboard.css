@@ -1,0 +1,231 @@
+.lb-page {
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--rp-space-4));
+  margin-top: calc(-1 * (var(--rp-space-3) + var(--rp-safe-top)));
+  min-height: calc(100dvh - var(--rp-nav-h) - var(--rp-safe-bottom));
+  background: var(--rp-bg);
+}
+
+.lb-hero {
+  background:
+    radial-gradient(circle at 20% 25%, rgba(184, 230, 97, 0.18) 0, rgba(184, 230, 97, 0) 45%),
+    linear-gradient(160deg, #16603A 0%, var(--rp-green-deep) 75%);
+  color: #FFFFFF;
+  padding: calc(16px + var(--rp-safe-top)) var(--rp-space-4) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.lb-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lb-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lb-title {
+  font-size: 22px;
+  font-weight: 900;
+  color: #FFFDF5;
+}
+
+.lb-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 253, 245, 0.78);
+}
+
+.lb-week-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--rp-radius-pill);
+  background: rgba(255, 253, 245, 0.14);
+  border: 1px solid rgba(255, 253, 245, 0.22);
+  color: #FFFDF5;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* Podium */
+.lb-podium {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.lb-podium--count-1 {
+  grid-template-columns: minmax(140px, 190px);
+  justify-content: center;
+}
+
+.lb-podium--count-2 {
+  grid-template-columns: repeat(2, minmax(120px, 160px));
+  justify-content: center;
+}
+
+.lb-pod-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.lb-pod-avatar-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lb-pod-crown {
+  position: absolute;
+  top: -18px;
+}
+
+.lb-pod-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFFDF5;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.lb-pod-score {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--rp-lime);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-pod-block {
+  width: 100%;
+  border-radius: 16px 16px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  color: #FFFDF5;
+}
+
+.lb-pod-block--1 {
+  height: 88px;
+  background: linear-gradient(180deg, #FFD366 0%, var(--rp-gold) 100%);
+  color: #422900;
+  font-size: 24px;
+}
+
+.lb-pod-block--2 {
+  height: 66px;
+  background: rgba(255, 253, 245, 0.22);
+  border: 1px solid rgba(255, 253, 245, 0.26);
+  font-size: 20px;
+}
+
+.lb-pod-block--3 {
+  height: 54px;
+  background: rgba(255, 253, 245, 0.14);
+  border: 1px solid rgba(255, 253, 245, 0.18);
+  font-size: 18px;
+}
+
+/* White Sheet Ranks 4+ */
+.lb-sheet {
+  flex: 1;
+  background: var(--rp-card);
+  border-radius: 24px 24px 0 0;
+  margin-top: -12px;
+  padding: 18px var(--rp-space-4) 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 -8px 24px rgba(15, 77, 46, 0.1);
+}
+
+.lb-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+}
+
+.lb-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--rp-bg);
+  border: 1px solid var(--rp-border);
+}
+
+.lb-rank-num {
+  width: 28px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--rp-green-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-rank-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--rp-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-rank-score {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--rp-green);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pinned My Rank Bar above BottomNav */
+.lb-my-rank-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--rp-nav-h) + var(--rp-safe-bottom) + 8px);
+  z-index: 850;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.lb-my-rank-pill {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 488px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--rp-radius-pill);
+  background: var(--rp-green-deep);
+  color: #FFFFFF;
+  border: 1.5px solid var(--rp-lime);
+  box-shadow: var(--rp-shadow-pop);
+}

@@ -1,0 +1,28 @@
+.games-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rp-space-4);
+}
+
+.games-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.games-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.games-grid .rp-game-card-art {
+  aspect-ratio: 180 / 150;
+}
+
+@media (max-width: 340px) {
+  .games-grid {
+    gap: 10px;
+  }
+}

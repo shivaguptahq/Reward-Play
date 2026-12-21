@@ -17,21 +17,21 @@
 .admin-title {
   margin: 0;
   font-size: 20px;
-  font-weight: 800;
-  color: var(--text);
+  font-weight: 900;
+  color: var(--rp-text);
 }
 
 .admin-icon-btn {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--text);
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  color: var(--rp-green-deep);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  box-shadow: var(--rp-shadow-sm);
 }
 
 .admin-tabs {
@@ -43,22 +43,23 @@
 
 .admin-tab-btn {
   flex: 1 0 auto;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  color: var(--rp-text-muted);
+  font-size: 13px;
+  font-weight: 800;
 }
 
 .admin-tab-btn--active {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--rp-green-deep);
+  border-color: var(--rp-green-deep);
   color: #ffffff;
 }
 
@@ -69,10 +70,11 @@
 }
 
 .admin-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  border-radius: 18px;
   padding: 14px;
+  box-shadow: var(--rp-shadow-sm);
 }
 
 .admin-center {
@@ -87,7 +89,7 @@
 .admin-denied-title {
   margin: 0;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 900;
 }
 
 .admin-kpi-grid {
@@ -97,56 +99,57 @@
 }
 
 .admin-kpi-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  border-radius: 16px;
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  box-shadow: var(--rp-shadow-sm);
 }
 
 .admin-kpi-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rp-text-muted);
 }
 
 .admin-kpi-val {
   font-size: 22px;
-  font-weight: 800;
-  color: var(--text);
+  font-weight: 900;
+  color: var(--rp-text);
   font-variant-numeric: tabular-nums;
 }
 
 .admin-kpi-sub {
-  font-size: 11px;
-  color: var(--text-muted);
+  font-size: 12px;
+  color: var(--rp-text-muted);
 }
 
 .admin-accent {
-  color: var(--secondary);
-  font-weight: 700;
+  color: var(--rp-green);
+  font-weight: 800;
 }
 
 .admin-danger {
-  color: #f87171;
-  font-weight: 700;
+  color: var(--rp-danger);
+  font-weight: 800;
 }
 
 .admin-muted {
-  color: var(--text-muted);
+  color: var(--rp-text-muted);
   font-size: 12px;
 }
 
 .admin-note-banner {
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: var(--primary-soft);
-  border: 1px solid rgba(39, 133, 255, 0.3);
-  color: var(--secondary);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--rp-green-soft);
+  border: 1px solid rgba(15, 77, 46, 0.16);
+  color: var(--rp-green-deep);
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
 .admin-list {
@@ -156,15 +159,15 @@
 }
 
 .admin-list-row {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 11px 12px;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  border-radius: 14px;
+  padding: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: var(--text);
+  color: var(--rp-text);
 }
 
 .admin-list-row--btn {
@@ -173,17 +176,17 @@
 }
 
 .admin-list-row--btn:hover {
-  border-color: var(--primary);
+  border-color: var(--rp-green);
 }
 
 .admin-row-title {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .admin-row-sub {
-  font-size: 11px;
-  color: var(--text-muted);
+  font-size: 12px;
+  color: var(--rp-text-muted);
 }
 
 .admin-row-right {
@@ -193,7 +196,7 @@
 
 .admin-row-val {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 900;
 }
 
 .admin-search-form {
@@ -203,16 +206,18 @@
 
 .admin-input {
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #0a0f1c;
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 13px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--rp-bg);
+  border: 1.5px solid var(--rp-border-strong);
+  color: var(--rp-text);
+  font-size: 13.5px;
+  font-weight: 700;
 }
 
 .admin-search-btn {
-  padding: 0 14px;
+  padding: 0 16px;
 }
 
 .admin-pagination {
@@ -223,9 +228,9 @@
 }
 
 .admin-drawer {
-  background: var(--card);
-  border: 1px solid var(--primary);
-  border-radius: 16px;
+  background: var(--rp-card);
+  border: 1.5px solid var(--rp-green);
+  border-radius: 18px;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -241,6 +246,7 @@
 .admin-drawer-header h3 {
   margin: 0;
   font-size: 16px;
+  font-weight: 900;
 }
 
 .admin-detail-grid {
@@ -252,7 +258,7 @@
 
 .admin-adjust-form {
   padding-top: 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rp-border);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -265,21 +271,22 @@
 }
 
 .admin-feedback {
-  font-size: 12px;
-  color: var(--secondary);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--rp-green);
 }
 
 .admin-sub-heading {
   font-size: 13px;
-  font-weight: 700;
-  color: var(--text-muted);
+  font-weight: 800;
+  color: var(--rp-text-muted);
 }
 
 .admin-stat-line {
   display: flex;
   justify-content: space-between;
-  padding: 6px 0;
-  border-bottom: 1px solid rgba(31, 42, 68, 0.6);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--rp-border);
   font-size: 13px;
 }
 
@@ -294,19 +301,20 @@
 }
 
 .admin-filter-pill {
-  padding: 6px 12px;
+  min-height: 38px;
+  padding: 6px 14px;
   border-radius: 9999px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  color: var(--rp-text-muted);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 800;
   text-transform: capitalize;
 }
 
 .admin-filter-pill--active {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--rp-green-deep);
+  border-color: var(--rp-green-deep);
   color: #ffffff;
 }
 
@@ -329,50 +337,46 @@
 }
 
 .admin-reject-btn {
-  padding: 7px 12px;
+  min-height: 44px;
+  padding: 7px 14px;
   font-size: 12px;
-  background: rgba(239, 68, 68, 0.16);
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  color: #fca5a5;
+  background: var(--rp-danger-soft);
+  border: 1px solid rgba(214, 69, 69, 0.35);
+  color: var(--rp-danger);
 }
 
 .admin-status {
   display: inline-block;
-  margin-top: 3px;
-  padding: 2px 8px;
+  margin-top: 4px;
+  padding: 3px 10px;
   border-radius: 9999px;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   text-transform: uppercase;
 }
 
 .admin-status--pending {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
+  background: var(--rp-gold-soft);
+  color: #8A5300;
 }
 
-.admin-status--approved {
-  background: rgba(39, 133, 255, 0.16);
-  color: var(--secondary);
-}
-
+.admin-status--approved,
 .admin-status--paid {
-  background: rgba(34, 197, 94, 0.16);
-  color: #4ade80;
+  background: var(--rp-green-soft);
+  color: var(--rp-green-deep);
 }
 
 .admin-status--rejected {
-  background: rgba(239, 68, 68, 0.16);
-  color: #fca5a5;
+  background: var(--rp-danger-soft);
+  color: var(--rp-danger);
 }
 
 .admin-modal-overlay {
   position: fixed;
   inset: 0;
   z-index: 1200;
-  background: rgba(8, 12, 24, 0.78);
+  background: rgba(15, 42, 26, 0.58);
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -381,14 +385,14 @@
 
 .admin-modal-card {
   width: min(94vw, 400px);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 16px;
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  border-radius: 20px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--rp-shadow-pop);
 }
 
 .admin-textarea {

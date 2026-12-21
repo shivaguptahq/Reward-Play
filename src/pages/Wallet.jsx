@@ -1,50 +1,77 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useRewards } from '../context/RewardContext.jsx';
-import diamondImg from '../images/diamond-logo-2-Photoroom.png';
-import upiLogo from '../images/upi.jpg';
-import playStoreLogo from '../images/playstore.jpg';
-import paypalLogo from '../images/paypal.jpg';
 import {
+  ArrowDownLeft,
   ArrowUpRight,
-  ArrowDown,
-  TrendingUp,
-  Pickaxe,
   CalendarCheck,
   ClipboardCheck,
   Gamepad2,
+  History as HistoryIcon,
+  Play,
+  Sparkles,
+  Users,
 } from 'lucide-react';
+import { useRewards } from '../context/RewardContext.jsx';
+import { DIAMONDS_PER_UNIT, RUPEES_PER_UNIT } from '../constants/withdraw.js';
+import { DiamondArt } from '../components/art/GameArt.jsx';
+import {
+  AnimatedNumber,
+  Button,
+  Card,
+  EmptyState,
+  Tabs,
+} from '../components/ui/index.js';
 import './Wallet.css';
 
-function formatHistoryDate(dateStr) {
-  if (!dateStr) return '';
-  const d = new Date(dateStr);
+const TX_FILTER_TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'credit', label: 'Credits' },
+  { id: 'debit', label: 'Debits' },
+];
+
+function toIstDayKey(dateInput) {
+  const d = new Date(dateInput);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(undefined, {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+}
+
+function formatIstDateTime(dateInput) {
+  if (!dateInput) return '';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
     day: '2-digit',
     month: 'short',
     hour: 'numeric',
     minute: '2-digit',
-  });
+  }).format(d)} IST`;
 }
 
-function formatEarnAmount(amount) {
+function formatTxAmount(amount) {
   const num = Number(amount);
   if (!Number.isFinite(num)) return '0';
-  if (Number.isInteger(num)) return String(num);
-  return Number(num.toFixed(6)).toString();
+  return Number.isInteger(num) ? String(num) : Number(num.toFixed(4)).toString();
 }
 
 function getSourceTitle(source) {
   switch (source) {
     case 'mining':
-      return 'Mining Reward';
+      return 'Mining Reward (Legacy)';
     case 'checkin':
       return 'Daily Check-in';
     case 'task':
       return 'Task Completed';
     case 'game':
+    case 'snake':
       return 'Game Reward';
+    case 'ad':
+      return 'Ad Bonus Reward';
     case 'spin':
       return 'Spin Reward';
     case 'transfer_in':
@@ -54,32 +81,46 @@ function getSourceTitle(source) {
     case 'referral':
       return 'Referral Reward';
     default:
-      return 'Diamond Reward';
+      return 'Diamond Activity';
   }
 }
 
 function renderSourceIcon(source) {
   switch (source) {
-    case 'mining':
-      return <Pickaxe size={19} strokeWidth={1.85} />;
     case 'checkin':
-      return <CalendarCheck size={19} strokeWidth={1.85} />;
+      return <CalendarCheck size={19} />;
     case 'task':
-      return <ClipboardCheck size={19} strokeWidth={1.85} />;
+      return <ClipboardCheck size={19} />;
     case 'game':
-      return <Gamepad2 size={19} strokeWidth={1.85} />;
+    case 'snake':
+      return <Gamepad2 size={19} />;
+    case 'ad':
+      return <Play size={19} />;
+    case 'spin':
+      return <Sparkles size={19} />;
+    case 'referral':
+      return <Users size={19} />;
     case 'transfer_in':
-      return <ArrowDown size={19} strokeWidth={1.85} />;
+      return <ArrowDownLeft size={19} />;
     case 'transfer_out':
-      return <ArrowUpRight size={19} strokeWidth={1.85} />;
+      return <ArrowUpRight size={19} />;
     default:
-      return <img src={diamondImg} alt="" className="wallet-history-icon-img" />;
+      return <DiamondArt size={20} />;
   }
 }
 
 export default function Wallet() {
   const nav = useNavigate();
-  const { balance, state, authStatus, isBrowserDemo, refreshBalance, refreshTransactions } = useRewards();
+  const {
+    balance,
+    state,
+    authStatus,
+    isBrowserDemo,
+    refreshBalance,
+    refreshTransactions,
+  } = useRewards();
+  const [txFilter, setTxFilter] = useState('all');
+  const [todayTs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!isBrowserDemo && authStatus !== 'authenticated') return;
@@ -87,132 +128,180 @@ export default function Wallet() {
     refreshTransactions();
   }, [authStatus, isBrowserDemo, refreshBalance, refreshTransactions]);
 
-  const earnings = (Array.isArray(state.transactions) ? state.transactions : [])
-    .filter((t) => t && (t.type === 'earn' || t.source === 'transfer_out'))
-    .slice(0, 20);
+  const rupeeValue = ((balance / DIAMONDS_PER_UNIT) * RUPEES_PER_UNIT).toFixed(2);
+  const allTransactions = useMemo(
+    () => (Array.isArray(state.transactions) ? state.transactions : []),
+    [state.transactions]
+  );
+
+  // Build real 7-day IST earnings series from actual transaction history
+  const weeklyBars = useMemo(() => {
+    const dayTotals = new Map();
+    for (const tx of allTransactions) {
+      if (!tx || tx.type !== 'earn') continue;
+      const key = toIstDayKey(tx.date);
+      if (!key) continue;
+      dayTotals.set(key, (dayTotals.get(key) || 0) + Number(tx.amount || 0));
+    }
+
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const dt = new Date(todayTs - i * 86400000);
+      const key = toIstDayKey(dt);
+      const label = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short',
+      })
+        .format(dt)
+        .slice(0, 3);
+      days.push({
+        key,
+        label,
+        total: dayTotals.get(key) || 0,
+      });
+    }
+    const maxVal = Math.max(1, ...days.map((d) => d.total));
+    const weekTotal = days.reduce((sum, d) => sum + d.total, 0);
+    return { days, maxVal, weekTotal };
+  }, [allTransactions, todayTs]);
+
+  const filteredTx = useMemo(() => {
+    return allTransactions
+      .filter((tx) => {
+        if (!tx) return false;
+        if (txFilter === 'credit') return tx.type === 'earn';
+        if (txFilter === 'debit') return tx.type === 'spend';
+        return true;
+      })
+      .slice(0, 25);
+  }, [allTransactions, txFilter]);
 
   return (
-    <div className="wallet-page">
-      <div className="wallet-top-fixed">
-        {/* 1. Balance Section */}
-        <section className="wallet-balance-section" aria-label="Wallet Balance">
-          <div className="wallet-balance-label">Available Balance</div>
-          <div className="wallet-balance-row">
-            <img src={diamondImg} alt="diamond" className="wallet-balance-icon" />
-            <span className="wallet-balance-value">{balance.toFixed(2)}</span>
-          </div>
-        </section>
+    <div className="wallet-page page-enter">
+      {/* Header */}
+      <header className="wallet-header">
+        <h1 className="rp-title">Wallet</h1>
+        <button
+          type="button"
+          className="rp-btn rp-btn--icon"
+          aria-label="Full transaction history"
+          onClick={() => nav('/history')}
+        >
+          <HistoryIcon size={20} color="var(--rp-green-deep)" />
+        </button>
+      </header>
 
-        {/* 2. Action Buttons Row */}
-        <section className="wallet-actions-row" aria-label="Wallet Actions">
-          <div className="wallet-action-item">
-            <button
-              type="button"
-              className="wallet-action-btn"
-              onClick={() => nav('/wallet/send')}
-              aria-label="Send"
-            >
-              <ArrowUpRight size={22} strokeWidth={1.85} />
-            </button>
-            <span className="wallet-action-label">Send</span>
-          </div>
-          <div className="wallet-action-item">
-            <button
-              type="button"
-              className="wallet-action-btn"
-              onClick={() => nav('/wallet/receive')}
-              aria-label="Receive"
-            >
-              <ArrowDown size={22} strokeWidth={1.85} />
-            </button>
-            <span className="wallet-action-label">Receive</span>
-          </div>
-          <div className="wallet-action-item">
-            <button type="button" className="wallet-action-btn" onClick={() => {}} aria-label="ARR">
-              <TrendingUp size={22} strokeWidth={1.85} />
-            </button>
-            <span className="wallet-action-label">ARR</span>
-          </div>
-        </section>
+      {/* Main Balance Card */}
+      <section className="wallet-hero-card" aria-label="Withdrawable Balance">
+        <svg className="wallet-hero-wave" viewBox="0 0 240 120" fill="none" aria-hidden="true">
+          <path d="M20 120C60 64 130 34 240 10V120H20Z" fill="#B8E661" />
+        </svg>
 
-        {/* 4. Payment Methods Strip */}
-        <section className="wallet-payment-strip" aria-label="Supported Payment Methods">
-          <button
-            type="button"
-            className="wallet-payment-slot"
-            onClick={() => nav('/withdraw/upi')}
-            aria-label="Withdraw via UPI"
-          >
-            <img src={upiLogo} alt="UPI" className="wallet-payment-logo" />
-          </button>
-          <button
-            type="button"
-            className="wallet-payment-slot"
-            onClick={() => nav('/withdraw/playstore')}
-            aria-label="Redeem Google Play Store"
-          >
-            <img src={playStoreLogo} alt="Google Play Store" className="wallet-payment-logo" />
-          </button>
-          <button
-            type="button"
-            className="wallet-payment-slot"
-            onClick={() => nav('/withdraw/paypal')}
-            aria-label="Withdraw via PayPal"
-          >
-            <img src={paypalLogo} alt="PayPal" className="wallet-payment-logo" />
-          </button>
-        </section>
+        <div className="wallet-hero-top">
+          <DiamondArt size={44} />
+          <div>
+            <div className="rp-caption" style={{ color: 'rgba(255,253,245,0.78)' }}>
+              Withdrawable Balance
+            </div>
+            <div className="wallet-hero-amount">
+              <AnimatedNumber value={balance} decimals={2} />
+            </div>
+            <div className="wallet-hero-inr">≈ ₹{rupeeValue} INR</div>
+          </div>
+        </div>
 
-        <div className="wallet-history-header">
-          <h2 className="wallet-history-title">Earning History</h2>
+        <Button
+          variant="lime"
+          fullWidth
+          onClick={() => nav('/withdraw')}
+          style={{ position: 'relative', zIndex: 1 }}
+        >
+          <span>Withdraw Diamonds</span>
+        </Button>
+      </section>
+
+      {/* 7-Day Real Earnings Chart */}
+      <Card className="wallet-chart-card">
+        <div className="wallet-chart-head">
+          <div>
+            <div className="rp-caption">Your Earnings (Last 7 Days)</div>
+            <div className="row" style={{ gap: 6, marginTop: 2 }}>
+              <span className="rp-title tabular" style={{ fontSize: 22 }}>
+                +{formatTxAmount(weeklyBars.weekTotal)}
+              </span>
+              <DiamondArt size={18} />
+            </div>
+          </div>
+          <span className="rp-caption">IST Daily</span>
+        </div>
+
+        <div className="wallet-chart-bars" aria-label="Weekly earnings chart">
+          {weeklyBars.days.map((d) => {
+            const pct = d.total > 0 ? Math.max(14, Math.round((d.total / weeklyBars.maxVal) * 100)) : 8;
+            return (
+              <div key={d.key} className="wallet-bar-col">
+                <div className="wallet-bar-track" title={`${d.label}: +${formatTxAmount(d.total)}`}>
+                  <div className="wallet-bar-fill" style={{ height: `${pct}%` }} />
+                </div>
+                <span className="wallet-bar-day">{d.label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
+      {/* Transaction History */}
+      <section aria-label="Transaction History">
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+          <h2 className="rp-heading">Transactions</h2>
           <button
             type="button"
-            className="wallet-history-all-btn"
+            className="rp-caption"
+            style={{ color: 'var(--rp-green)', minHeight: 44, padding: '0 6px' }}
             onClick={() => nav('/history')}
           >
-            View All
+            See all
           </button>
         </div>
-      </div>
 
-      {/* 5. Scrollable Earning History */}
-      <section className="wallet-history-scroll" aria-label="Earning History">
-        {earnings.length === 0 ? (
-          <div className="wallet-empty-state">
-            <img src={diamondImg} alt="" className="wallet-empty-diamond" />
-            <div className="muted">No earnings yet. Start mining to earn diamonds!</div>
-          </div>
+        <div style={{ marginBottom: 12 }}>
+          <Tabs
+            items={TX_FILTER_TABS}
+            value={txFilter}
+            onChange={setTxFilter}
+            ariaLabel="Filter transactions"
+          />
+        </div>
+
+        {filteredTx.length === 0 ? (
+          <EmptyState
+            title="No transactions yet"
+            message="Play games or complete daily tasks to collect your first diamonds."
+            actionLabel="Explore Games"
+            onAction={() => nav('/games')}
+          />
         ) : (
-          <div className="wallet-history-list">
-            {earnings.map((t, idx) => {
-              const isSent = t.source === 'transfer_out' || t.type === 'spend';
-              const isTransfer = t.source === 'transfer_in' || t.source === 'transfer_out';
+          <div className="wallet-tx-list">
+            {filteredTx.map((tx, idx) => {
+              const isDebit = tx.type === 'spend' || tx.source === 'transfer_out';
               return (
-                <div key={`${t.id}-${idx}`} className="wallet-history-row">
-                  <div className="wallet-history-icon-wrap" aria-hidden="true">
-                    {renderSourceIcon(t.source)}
+                <div key={`${tx.id}-${idx}`} className="wallet-tx-row">
+                  <div className="wallet-tx-icon" aria-hidden="true">
+                    {renderSourceIcon(tx.source)}
                   </div>
-                  <div className="wallet-history-middle">
-                    <div className="wallet-history-desc">
-                      {t.desc || getSourceTitle(t.source)}
+                  <div className="wallet-tx-main">
+                    <div className="wallet-tx-title">
+                      {tx.desc || getSourceTitle(tx.source)}
                     </div>
-                    <div className="wallet-history-date">
-                      {t.source === 'transfer_in' && 'Received · '}
-                      {t.source === 'transfer_out' && 'Sent · '}
-                      {formatHistoryDate(t.date)}
-                      {isTransfer && t.sessionKey ? ` · ${t.sessionKey}` : ''}
-                    </div>
+                    <div className="wallet-tx-date">{formatIstDateTime(tx.date)}</div>
                   </div>
                   <div
-                    className={`wallet-history-amount-wrap ${
-                      isSent ? 'wallet-history-amount-wrap--sent' : ''
+                    className={`wallet-tx-amount ${
+                      isDebit ? 'wallet-tx-amount--debit' : 'wallet-tx-amount--credit'
                     }`.trim()}
                   >
-                    <span>
-                      {isSent ? '-' : '+'}
-                      {formatEarnAmount(t.amount)}
-                    </span>
-                    <img src={diamondImg} alt="" className="wallet-history-mini-diamond" />
+                    {isDebit ? '-' : '+'}
+                    {formatTxAmount(tx.amount)}
                   </div>
                 </div>
               );

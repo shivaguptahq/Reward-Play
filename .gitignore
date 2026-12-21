@@ -19,6 +19,12 @@ dist-ssr
 .env.*
 .env.local
 
+# Remote DB backups (never commit)
+backups/
+database/backups/
+*.dump.sql
+*.backup.sql
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

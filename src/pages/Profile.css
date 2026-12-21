@@ -1,0 +1,94 @@
+.profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rp-space-4);
+}
+
+.profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Unboxed User Details directly on page background */
+.profile-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+
+.profile-name {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--rp-text);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+
+.profile-meta {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--rp-text-muted);
+  word-break: break-word;
+}
+
+.profile-xp-wrap {
+  width: 100%;
+  max-width: 300px;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Single Withdrawable Balance Card */
+.profile-balance-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-balance-amt {
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--rp-green-deep);
+  line-height: 1.1;
+}
+
+/* Single Settings List Container with thin dividers */
+.profile-settings-card {
+  background: var(--rp-card);
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius-card);
+  box-shadow: var(--rp-shadow-card);
+  overflow: hidden;
+}
+
+.profile-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.profile-setting-row + .profile-setting-row {
+  border-top: 1px solid var(--rp-border);
+}
+
+.profile-setting-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--rp-text);
+}
+
+.profile-setting-desc {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rp-text-muted);
+}

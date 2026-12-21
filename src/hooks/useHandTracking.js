@@ -73,14 +73,14 @@ function drawHandOverlay(canvas, landmarks, gestureUpdate) {
     ctx.arc(ax, ay, 14, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(53, 182, 255, 0.9)';
+    ctx.strokeStyle = 'rgba(184, 230, 97, 0.9)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(ax, ay);
     ctx.lineTo(sx, sy);
     ctx.stroke();
 
-    ctx.fillStyle = '#35B6FF';
+    ctx.fillStyle = '#B8E661';
     ctx.beginPath();
     ctx.arc(sx, sy, 5.5, 0, Math.PI * 2);
     ctx.fill();

@@ -8,7 +8,7 @@ import {
 } from '../hooks/useSpinWheel.js';
 import './SpinWheelModal.css';
 
-const SEGMENT_FILLS = ['#172238', '#1b2d4d', '#152542', '#1d3663'];
+const SEGMENT_FILLS = ['#1F7A45', '#0F4D2E', '#2A8F53', '#165F38'];
 
 function describeSegmentPath(cx, cy, r, startDeg, endDeg) {
   const startRad = ((startDeg - 90) * Math.PI) / 180;
@@ -89,8 +89,8 @@ export default function SpinWheelModal({ open, onClose }) {
           >
             <path
               d="M16 26L2.5 2.5H29.5L16 26Z"
-              fill="#2785FF"
-              stroke="#FFFFFF"
+              fill="#F5B82E"
+              stroke="#FFFDF5"
               strokeWidth="2.4"
               strokeLinejoin="round"
             />
@@ -116,8 +116,8 @@ export default function SpinWheelModal({ open, onClose }) {
                       key={idx}
                       d={describeSegmentPath(150, 150, 150, startDeg, endDeg)}
                       fill={SEGMENT_FILLS[idx % SEGMENT_FILLS.length]}
-                      stroke="#080B14"
-                      strokeWidth="3.5"
+                      stroke="#FAF7EA"
+                      strokeWidth="3"
                     />
                   );
                 })}

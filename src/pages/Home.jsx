@@ -1,308 +1,250 @@
-import { useState } from 'react';
-import { useRewards } from '../context/RewardContext.jsx';
-import { useMining } from '../context/MiningContext.jsx';
-import diamondImg from '../images/diamond-logo-2-Photoroom.png';
-import giftBoxImg from '../images/gift-box.png';
-import referEarnImg from '../images/refer-earn.png';
-import { Settings, Bell, Pickaxe, History, Play } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import RollingNumber from '../components/common/RollingNumber.jsx';
-import DailyCheckInModal from '../components/DailyCheckInModal.jsx';
-import SpinWheelModal from '../components/SpinWheelModal.jsx';
-// To swap in your own logo file later, replace the next line with:
-// import spinWheelLogo from '../images/spin-wheel-logo.png';
-import SpinWheelLogo from '../components/SpinWheelLogo.jsx';
+import { ArrowRight, Bell, ChevronRight, Users } from 'lucide-react';
+import { useRewards } from '../context/RewardContext.jsx';
+import { GAMES_CATALOG } from '../config/games.js';
 import { getCheckInSummary } from '../constants/checkin.js';
+import {
+  ControllerArt,
+  DiamondArt,
+  FlameArt,
+  SpinWheelArt,
+} from '../components/art/GameArt.jsx';
+import { UserAvatar } from '../components/art/UserAvatar.jsx';
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  GameCard,
+  Modal,
+} from '../components/ui/index.js';
+import SpinWheelModal from '../components/SpinWheelModal.jsx';
+import './Home.css';
 
-function formatMiningTime(totalSeconds) {
-  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0s';
-  const clamped = Math.floor(totalSeconds);
-  if (clamped < 60) {
-    return `${clamped}s`;
+function formatCompactBalance(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  if (num >= 10000) {
+    return new Intl.NumberFormat('en', {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(num);
   }
-  if (clamped < 3600) {
-    const minutes = Math.floor(clamped / 60);
-    const seconds = clamped % 60;
-    return `${minutes}m ${seconds}s`;
-  }
-  const hours = Math.floor(clamped / 3600);
-  const minutes = Math.floor((clamped % 3600) / 60);
-  return `${hours}h ${minutes}m`;
+  return Number.isInteger(num)
+    ? num.toLocaleString()
+    : Number(num.toFixed(1)).toLocaleString();
 }
 
 export default function Home() {
-  const { balance, state, authStatus, authError, bootstrapAuth } = useRewards();
-  const {
-    sessionId,
-    startTime,
-    endTime,
-    duration,
-    miningRate,
-    status,
-    pendingReward,
-    elapsed,
-    progress,
-    miningLevel,
-    effectiveRatePer4h,
-    nextUpgradeCost,
-    isMining,
-    isCompleted,
-    startMining,
-    claimReward,
-    upgradeMining,
-  } = useMining();
   const nav = useNavigate();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [checkInOpen, setCheckInOpen] = useState(false);
+  const { balance, user, state, authStatus, authError, isBrowserDemo, bootstrapAuth } = useRewards();
   const [spinOpen, setSpinOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [mountNow] = useState(() => Date.now());
 
   const checkInSummary = getCheckInSummary(state.checkIn);
-  const isCheckInClaimed = checkInSummary.allClaimed || checkInSummary.alreadyClaimedToday;
+  const streakCount = checkInSummary.claimedDays.length;
+  const popularGames = useMemo(() => GAMES_CATALOG.filter((g) => g.popular).slice(0, 2), []);
+  const lastFreeSpinAt = state.spin?.lastFreeSpinAt ?? null;
 
-  const doUpgrade = async () => {
-    const r = await upgradeMining();
-    if (r && r.success) setUpgradeOpen(false);
-  };
-
-  const rate = effectiveRatePer4h.toFixed(2);
+  const notifications = useMemo(() => {
+    const items = [];
+    if (!checkInSummary.alreadyClaimedToday && !checkInSummary.allClaimed) {
+      items.push({
+        id: 'checkin-ready',
+        title: `Day ${checkInSummary.nextUnclaimedDay} Streak Ready`,
+        desc: `Claim +${checkInSummary.activeReward} Diamonds in Daily Streak.`,
+      });
+    }
+    if (!lastFreeSpinAt || mountNow - lastFreeSpinAt >= 24 * 60 * 60 * 1000) {
+      items.push({
+        id: 'spin-ready',
+        title: 'Daily Free Spin Available',
+        desc: 'Spin the wheel once today to test your luck.',
+      });
+    }
+    return items;
+  }, [checkInSummary, lastFreeSpinAt, mountNow]);
 
   return (
-    <div>
-      {/* Header */}
-      <div className="row" style={{ justifyContent: 'space-between', marginBottom: 16, position: 'relative' }}>
-        <button className="btn btn-ghost" onClick={() => nav('/settings')}><Settings /></button>
-        <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', fontWeight: 800, fontSize: 20, color: '#fff' }}>Reward Play</div>
-        <button className="btn btn-ghost" onClick={() => setNotifOpen(!notifOpen)}><Bell /></button>
-        {menuOpen && (
-          <div className="card" style={{ position: 'absolute', top: 48, left: 0, zIndex: 10, minWidth: 160 }}>
-            <div style={{ padding: 8, cursor: 'pointer' }} onClick={() => setMenuOpen(false)}>Profile</div>
-            <div style={{ padding: 8, cursor: 'pointer' }} onClick={() => setMenuOpen(false)}>Settings</div>
-            <div style={{ padding: 8, cursor: 'pointer' }} onClick={() => setMenuOpen(false)}>About Reward Play</div>
+    <div className="home-page page-enter">
+      {/* 1. Header: Logo + "Reward Play" + Profile Avatar (left) | Balance Pill + Bell (right) */}
+      <header className="home-header">
+        <div className="home-header-left">
+          <div className="home-brand">
+            <DiamondArt size={24} />
+            <span className="home-brand-name">Reward Play</span>
           </div>
-        )}
-      </div>
 
-      {(authStatus === 'expired' || authStatus === 'error') && authError && (
-        <div
-          className="card mb"
-          role="alert"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            padding: '10px 12px',
-            borderColor: 'rgba(239, 68, 68, 0.45)',
-            background: 'rgba(239, 68, 68, 0.1)',
-          }}
-        >
-          <span style={{ fontSize: 12, color: '#fca5a5' }}>{authError}</span>
           <button
             type="button"
-            className="btn btn-secondary"
-            style={{ padding: '6px 10px', fontSize: 12, color: '#fff' }}
-            onClick={bootstrapAuth}
+            className="home-avatar-tap"
+            aria-label="Open Profile"
+            onClick={() => nav('/profile')}
           >
-            Retry
+            <UserAvatar user={user} size={36} />
           </button>
         </div>
+
+        <div className="home-header-right">
+          <button
+            type="button"
+            className="home-balance-pill"
+            aria-label={`Withdrawable balance ${balance.toFixed(2)} diamonds. Open Wallet`}
+            onClick={() => nav('/wallet')}
+          >
+            <DiamondArt size={18} />
+            <span className="tabular">{formatCompactBalance(balance)}</span>
+          </button>
+
+          <button
+            type="button"
+            className="rp-btn rp-btn--icon home-bell-btn"
+            aria-label="Notifications"
+            onClick={() => setNotifOpen(true)}
+          >
+            <Bell size={20} strokeWidth={2.2} color="var(--rp-green-deep)" />
+            {notifications.length > 0 && <span className="home-unread-dot" aria-hidden="true" />}
+          </button>
+        </div>
+      </header>
+
+      {(authStatus === 'expired' || authStatus === 'error') && authError && (
+        <ErrorState
+          title="Session Notice"
+          message={authError}
+          onRetry={bootstrapAuth}
+          retryLabel="Reconnect"
+        />
       )}
 
-      {/* Diamond Balance Card */}
-      <div className="card mb" style={{ background: 'linear-gradient(135deg,#0866E9,#2788FF)', color: '#fff', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Your Diamond Balance</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-          <img src={diamondImg} alt="diamond" style={{ width: 40, height: 40, objectFit: 'contain' }} />
-          <span style={{ fontSize: 32, fontWeight: 800 }}>{balance.toFixed(2)}</span>
-        </div>
-        <button className="btn" style={{ marginTop: 12, background: 'rgba(255,255,255,.2)', color: '#fff' }} onClick={() => nav('/history')}>
-          <History size={16} /> View History
-        </button>
-      </div>
-
-      {/* Feature Cards */}
-      <style>{`@media (max-width: 359px) { .home-checkin-gift { height: 36px !important; } }`}</style>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 13, marginBottom: 21 }}>
-        <div
-          className="card"
-          style={{
-            textAlign: 'center',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 5,
-            padding: '6px 2px',
-          }}
-          onClick={() => setCheckInOpen(true)}
-        >
-          <img
-            src={giftBoxImg}
-            alt="Daily Check-in Gift"
-            className="home-checkin-gift"
-            style={{
-              height: 42,
-              width: 'auto',
-              maxWidth: '78%',
-              objectFit: 'contain',
-              flexShrink: 0,
-              opacity: isCheckInClaimed ? 0.55 : 1,
-              filter: isCheckInClaimed ? 'grayscale(0.3)' : 'none',
-            }}
+      {/* 2. Deep Green Hero Banner */}
+      <section className="home-hero" aria-label="Play Earn Withdraw">
+        <svg className="home-hero-wave" viewBox="0 0 240 160" fill="none" aria-hidden="true">
+          <path
+            d="M40 160C45 96 108 62 156 26C188 2 222 0 240 8V160H40Z"
+            fill="#B8E661"
           />
-          {isCheckInClaimed ? (
-            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>Claimed</span>
-          ) : (
-            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary)' }}>Claim Now</span>
-          )}
-        </div>
-        <div
-          className="card"
-          role="button"
-          tabIndex={0}
-          aria-label="Refer and Earn"
-          style={{
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 6,
-          }}
-          onClick={() => nav('/referral')}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              nav('/referral');
-            }
-          }}
-        >
-          <img
-            src={referEarnImg}
-            alt="Refer a friend"
-            style={{
-              maxWidth: '100%',
-              maxHeight: 58,
-              width: 'auto',
-              height: 'auto',
-              objectFit: 'contain',
-              display: 'block',
-            }}
-          />
-        </div>
-        <div
-          className="card"
-          role="button"
-          tabIndex={0}
-          aria-label="Spin the Wheel"
-          style={{
-            textAlign: 'center',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 6,
-          }}
-          onClick={() => setSpinOpen(true)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setSpinOpen(true);
-            }
-          }}
-        >
-          <SpinWheelLogo size={60} />
-        </div>
-      </div>
+        </svg>
 
-      {/* Mining Section (full-screen style) */}
-      <div style={{ padding: 0, marginTop: 8 }}>
-        <div className="row mb" style={{ justifyContent: 'space-between' }}>
-          <div className="row"><Pickaxe size={20} color="#0866E9" /><div className="h2">Diamond Mining</div></div>
-          <button className="btn btn-secondary" onClick={() => setUpgradeOpen(true)}>Upgrade</button>
+        <div className="home-hero-copy">
+          <h1 className="home-hero-title">Play. Earn. Withdraw.</h1>
+          <p className="home-hero-sub">
+            Turn puzzle &amp; arcade skills into real diamonds.
+          </p>
+          <Button variant="lime" onClick={() => nav('/games')}>
+            <span>Start Playing</span>
+            <ArrowRight size={17} strokeWidth={2.8} />
+          </Button>
         </div>
-        <div className="muted mb">Earn diamonds automatically while your mining session is active.</div>
-        <div style={{ display: 'flex', justifyContent: 'center', margin: '24px 0' }}>
-          <div style={{ position: 'relative', width: 158, height: 158 }}>
-            <svg width="158" height="158" viewBox="0 0 158 158" style={{ position: 'absolute', top: 0, left: 0 }}>
-              <circle cx="79" cy="79" r="71" fill="none" stroke="#1f2a44" strokeWidth="6" />
-              <circle cx="79" cy="79" r="71" fill="none" stroke="#22c55e" strokeWidth="6"
-                strokeDasharray={`${progress * 446.11} 446.11`} strokeLinecap="round"
-                transform="rotate(-90 79 79)" />
-            </svg>
-            <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 119, height: 119, borderRadius: '50%', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }}>
-              <img src={diamondImg} alt="diamond" style={{ width: 102, height: 102, objectFit: 'contain' }} />
-            </div>
+
+        <div className="home-hero-visual" aria-hidden="true">
+          <DiamondArt size={30} className="home-hero-diamond-top" />
+          <ControllerArt size={86} />
+          <DiamondArt size={22} className="home-hero-diamond-sm" />
+        </div>
+      </section>
+
+      {/* 3. Daily Streak Strip (opens /streak full screen) */}
+      <button
+        type="button"
+        className="home-streak-card"
+        onClick={() => nav('/streak')}
+      >
+        <FlameArt size={40} />
+        <div className="home-streak-text">
+          <div className="home-streak-title">
+            {streakCount} Day Streak {streakCount > 0 ? `(${streakCount}/7)` : ''}
+          </div>
+          <div className="home-streak-sub">
+            {checkInSummary.allClaimed
+              ? 'All 7 days claimed! View rewards'
+              : checkInSummary.alreadyClaimedToday
+              ? 'Today claimed • Come back tomorrow'
+              : `Tap to claim Day ${checkInSummary.nextUnclaimedDay} (+${checkInSummary.activeReward} Diamonds)`}
           </div>
         </div>
-        <div style={{ textAlign: 'center', marginBottom: 12 }}>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>
-            <RollingNumber
-              value={pendingReward}
-              decimals={6}
-              sessionId={sessionId}
-              startTime={startTime}
-              endTime={endTime}
-              duration={duration}
-              miningRate={miningRate}
-              miningLevel={miningLevel}
-              status={status}
+        <ChevronRight size={20} color="var(--rp-green-deep)" strokeWidth={2.6} />
+      </button>
+
+      {/* 4. Popular Games */}
+      <section aria-label="Popular Games">
+        <div className="home-section-head">
+          <h2 className="rp-heading">Popular Games</h2>
+          <button type="button" className="home-see-all" onClick={() => nav('/games')}>
+            <span>See all</span>
+            <ArrowRight size={15} strokeWidth={2.6} />
+          </button>
+        </div>
+
+        <div className="home-popular-grid">
+          {popularGames.map((game) => (
+            <GameCard
+              key={game.id}
+              game={game}
+              compact
+              playsLeftText={isBrowserDemo ? `${game.demoPlaysLeft}/${game.dailyLimit} left` : undefined}
+              onPlay={(g) => nav(`/game/${g.id}`)}
             />
-          </div>
-          <div className="muted">Accumulated</div>
+          ))}
         </div>
-        {(isMining || isCompleted) && (
-          <div className="row" style={{ justifyContent: 'space-around', marginBottom: 12 }}>
-            <div style={{ textAlign: 'center' }}><div className="muted">Rate</div><div style={{ fontWeight: 700 }}>{rate}/4h</div></div>
-            <div style={{ textAlign: 'center' }}><div className="muted">Time</div><div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatMiningTime(Math.min(14400, Math.floor(elapsed / 1000)))}</div></div>
-          </div>
-        )}
-        <div className="row" style={{ justifyContent: 'center', gap: 10 }}>
-          {isMining
-            ? <button className="btn btn-secondary" disabled>Mining</button>
-            : isCompleted
-            ? <button className="btn btn-primary" onClick={claimReward}>Claim Diamond</button>
-            : <button className="btn btn-primary" onClick={startMining}><Play size={16} /> Start Mining</button>}
-        </div>
-      </div>
+      </section>
 
-      {/* History Modal */}
-      {historyOpen && (
-        <div className="modal-backdrop" onClick={() => setHistoryOpen(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="h2 mb">Transaction History</div>
-            {state.transactions.length === 0 && <div className="muted">No transactions yet.</div>}
-            {state.transactions.slice(0, 20).map(t => (
-              <div key={t.id} className="row" style={{ justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
-                <div><div style={{ fontWeight: 600 }}>{t.desc}</div><div className="muted" style={{ fontSize: 12 }}>{new Date(t.date).toLocaleString()}</div></div>
-                <div style={{ color: t.type === 'earn' ? '#0866E9' : '#ef4444', fontWeight: 600 }}>{t.type === 'earn' ? '+' : '-'}{t.amount}</div>
-              </div>
+      {/* 5. Refer & Earn + Free Spin */}
+      <section className="home-duo-grid" aria-label="Extras">
+        <button
+          type="button"
+          className="home-feature-tile"
+          onClick={() => nav('/referral')}
+        >
+          <div className="home-feature-icon" aria-hidden="true">
+            <Users size={22} strokeWidth={2.4} />
+          </div>
+          <div>
+            <div className="home-feature-title">Refer &amp; Earn</div>
+            <div className="home-feature-sub">Invite friends for +10 Diamonds</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          className="home-feature-tile home-feature-tile--gold"
+          onClick={() => setSpinOpen(true)}
+        >
+          <SpinWheelArt size={44} />
+          <div>
+            <div className="home-feature-title">Free Spin</div>
+            <div className="home-feature-sub">Try your daily spin wheel</div>
+          </div>
+        </button>
+      </section>
+
+      <SpinWheelModal open={spinOpen} onClose={() => setSpinOpen(false)} />
+
+      {/* Notifications Sheet */}
+      <Modal
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        title="Notifications"
+        sheet
+      >
+        {notifications.length === 0 ? (
+          <EmptyState
+            title="All caught up"
+            message="No new alerts right now. Play games or check back tomorrow!"
+          />
+        ) : (
+          <div className="col" style={{ gap: 10 }}>
+            {notifications.map((n) => (
+              <Card key={n.id} variant="soft" style={{ padding: 12 }}>
+                <div style={{ fontWeight: 800, color: 'var(--rp-green-deep)' }}>{n.title}</div>
+                <div className="rp-caption" style={{ marginTop: 2 }}>{n.desc}</div>
+              </Card>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Upgrade Modal */}
-      {upgradeOpen && (
-        <div className="modal-backdrop" onClick={() => setUpgradeOpen(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="h2 mb">Upgrade Mining</div>
-            <div className="muted mb">Current Level {miningLevel}</div>
-            <div className="muted mb">Cost: {nextUpgradeCost} diamonds</div>
-            <div className="muted mb">Balance: {balance} diamonds</div>
-            <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-              <button className="btn btn-ghost" onClick={() => setUpgradeOpen(false)}>Cancel</button>
-              <button className="btn btn-primary" onClick={doUpgrade} disabled={nextUpgradeCost === 0 || balance < nextUpgradeCost}>Confirm</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <DailyCheckInModal open={checkInOpen} onClose={() => setCheckInOpen(false)} />
-      {spinOpen && <SpinWheelModal open={spinOpen} onClose={() => setSpinOpen(false)} />}
+        )}
+      </Modal>
     </div>
   );
 }

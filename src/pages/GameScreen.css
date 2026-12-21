@@ -1,0 +1,243 @@
+.gs-screen {
+  min-height: 100dvh;
+  width: 100%;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(184, 230, 97, 0.14) 0, rgba(184, 230, 97, 0) 44%),
+    radial-gradient(circle at 88% 85%, rgba(31, 122, 69, 0.4) 0, rgba(31, 122, 69, 0) 46%),
+    var(--rp-green-deep);
+  color: #FFFFFF;
+  padding: calc(12px + var(--rp-safe-top)) var(--rp-space-4) calc(24px + var(--rp-safe-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.gs-topbar {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gs-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 253, 245, 0.12);
+  border: 1px solid rgba(255, 253, 245, 0.18);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 150ms var(--rp-ease), background-color 150ms ease;
+}
+
+.gs-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.gs-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: #FFFDF5;
+}
+
+.gs-score-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.gs-score-main {
+  font-size: 42px;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #FFFDF5;
+  font-variant-numeric: tabular-nums;
+}
+
+.gs-score-best {
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 253, 245, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.gs-board-frame {
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1 / 1;
+  background: rgba(8, 43, 25, 0.85);
+  border: 2px solid rgba(184, 230, 97, 0.25);
+  border-radius: 22px;
+  padding: 12px;
+  box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.28), 0 14px 32px rgba(0, 0, 0, 0.26);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Block Puzzle visual shell */
+.gs-puzzle-grid {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  gap: 4px;
+}
+
+.gs-puzzle-cell {
+  border-radius: 6px;
+  background: rgba(255, 253, 245, 0.06);
+  border: 1px solid rgba(255, 253, 245, 0.05);
+}
+
+.gs-puzzle-cell--filled {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+/* Fruit Merge visual shell */
+.gs-fruit-bowl {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.06), rgba(184, 230, 97, 0.12));
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.gs-fruit-orb-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+}
+
+.gs-fruit-orb {
+  border-radius: 50%;
+  box-shadow: inset -4px -6px 0 rgba(0, 0, 0, 0.15), inset 4px 4px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Snake visual shell */
+.gs-snake-board {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  grid-template-rows: repeat(10, 1fr);
+  gap: 3px;
+}
+
+.gs-snake-cell {
+  border-radius: 4px;
+  background: rgba(255, 253, 245, 0.05);
+}
+
+.gs-snake-cell--body {
+  background: var(--rp-lime);
+}
+
+.gs-snake-cell--head {
+  background: #E0FF99;
+  box-shadow: 0 0 0 2px var(--rp-green);
+}
+
+.gs-snake-cell--diamond {
+  background: var(--rp-diamond);
+  border-radius: 50%;
+}
+
+/* Stats Strip & Pause Button */
+.gs-stats-row {
+  width: 100%;
+  max-width: 360px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.gs-stat-box {
+  background: rgba(255, 253, 245, 0.1);
+  border: 1px solid rgba(255, 253, 245, 0.14);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.gs-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 253, 245, 0.78);
+}
+
+.gs-stat-val {
+  font-size: 18px;
+  font-weight: 900;
+  color: #FFFDF5;
+  font-variant-numeric: tabular-nums;
+}
+
+.gs-pause-wrap {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gs-shell-note {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 253, 245, 0.7);
+}
+
+.gs-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 56, 33, 0.92);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+}
+
+.gs-gameover-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.gs-reward-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: var(--rp-radius-pill);
+  background: var(--rp-green-soft);
+  color: var(--rp-green-deep);
+  font-size: 15px;
+  font-weight: 900;
+}
