@@ -1,6 +1,6 @@
-import { json } from '../../../_lib/response.js';
-import { authenticateRequest } from '../../../_lib/telegramAuth.js';
-import { GAME_IDS, getUtcWeekKey } from '../../../_lib/gamePlatform.js';
+import { json } from '../../_lib/response.js';
+import { authenticateRequest } from '../../_lib/telegramAuth.js';
+import { GAME_IDS, getUtcWeekKey } from '../../_lib/gamePlatform.js';
 
 export async function onRequestGet(context) {
   const auth = await authenticateRequest(context);

@@ -1,5 +1,5 @@
-import { errorJson, json, readJsonBody } from '../../../_lib/response.js';
-import { authenticateRequest } from '../../../_lib/telegramAuth.js';
+import { errorJson, json, readJsonBody } from '../../_lib/response.js';
+import { authenticateRequest } from '../../_lib/telegramAuth.js';
 
 export async function onRequestPost(context) {
   const auth = await authenticateRequest(context);
