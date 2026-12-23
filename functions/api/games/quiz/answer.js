@@ -46,47 +46,69 @@ export async function onRequestPost(context) {
 
   const metrics = safeJsonParse(sessionRow.metrics_json, {});
   const existingAnswers = Array.isArray(metrics.answers) ? metrics.answers : [];
+  const questionId = metrics.questionIds?.[questionIndex];
 
-  const already = existingAnswers.find((a) => a.index === questionIndex);
+  const already = existingAnswers.find(
+    (a) => a.index === questionIndex || (questionId && a.questionId === questionId)
+  );
   if (already) {
-    return json({
-      ok: true,
-      alreadyRecorded: true,
-      ...already,
-      scoreSoFar: metrics.score || 0,
-      baseTenthsSoFar: metrics.baseTenths || 0,
-      streak: metrics.streak || 0,
-      maxStreak: metrics.maxStreak || 0,
-    });
+    return errorJson(
+      'QUESTION_ALREADY_ANSWERED',
+      'Only one answer per question is allowed.',
+      409
+    );
   }
 
   if (sessionRow.status !== 'active') {
     return errorJson('SESSION_FINISHED', 'Quiz session already finished.', 409);
   }
 
-  const questionId = metrics.questionIds?.[questionIndex];
   const bankMap = await loadMergedQuizBank(db);
   const q = bankMap.get(questionId);
   if (!q) {
     return errorJson('QUESTION_NOT_FOUND', 'Quiz question missing.', 404);
   }
 
+  const sessionOptions = Array.isArray(metrics.questionOptionSets?.[questionIndex])
+    ? metrics.questionOptionSets[questionIndex]
+    : metrics.questionsPublic?.[questionIndex]?.options || q.options;
   const sessionCorrectId = Array.isArray(metrics.questionCorrectIds)
     ? Number(metrics.questionCorrectIds[questionIndex])
     : Number(q.correctId);
+  const sessionCorrectText =
+    (Array.isArray(metrics.questionCorrectTexts) && metrics.questionCorrectTexts[questionIndex]) ||
+    sessionOptions?.[sessionCorrectId] ||
+    q.options?.[q.correctId];
   const difficulty =
     (Array.isArray(metrics.questionDifficulties) && metrics.questionDifficulties[questionIndex]) ||
     q.difficulty ||
     'easy';
 
-  const timedOut =
-    Boolean(body.timedOut) ||
-    selectedOption === null ||
-    !Number.isInteger(selectedOption) ||
-    selectedOption < 0 ||
-    selectedOption > 3;
+  const selectedOptionText =
+    typeof body.selectedOptionText === 'string' && body.selectedOptionText.trim().length > 0
+      ? body.selectedOptionText
+      : null;
 
-  const isCorrect = !timedOut && selectedOption === sessionCorrectId;
+  let timedOut = Boolean(body.timedOut);
+  let resolvedOption = selectedOption;
+  let isCorrect = false;
+
+  if (!timedOut && selectedOptionText !== null) {
+    if (!Array.isArray(sessionOptions) || !sessionOptions.includes(selectedOptionText)) {
+      return errorJson('INVALID_OPTION', 'Selected option does not belong to this question.', 400);
+    }
+    resolvedOption = sessionOptions.indexOf(selectedOptionText);
+    isCorrect = selectedOptionText === sessionCorrectText;
+  } else {
+    timedOut =
+      timedOut ||
+      selectedOption === null ||
+      !Number.isInteger(selectedOption) ||
+      selectedOption < 0 ||
+      selectedOption > 3;
+    isCorrect = !timedOut && selectedOption === sessionCorrectId;
+  }
+
   const tenthsEarned = isCorrect ? DIFFICULTY_TENTHS[difficulty] || 2 : 0;
   const pointsEarned = isCorrect ? 100 : 0;
 
@@ -100,7 +122,7 @@ export async function onRequestPost(context) {
     index: questionIndex,
     questionId: q.id,
     difficulty,
-    selectedOption: timedOut ? null : selectedOption,
+    selectedOption: timedOut ? null : resolvedOption,
     correctId: sessionCorrectId,
     explanation: q.explanation,
     timedOut,

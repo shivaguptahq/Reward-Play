@@ -1,9 +1,9 @@
-// 40 verified questions: Sports (20) & India (20)
+// 60 verified questions: Sports (30) & India (30)
 // Format: [id, category, difficulty, text, [correctOption, wrong1, wrong2, wrong3], 0, explanation]
 // Options are shuffled per session before serving to the client.
 
 export const QUIZ_DATA_PART_2 = [
-  // === SPORTS (20: 7 easy, 7 medium, 6 hard) ===
+  // === SPORTS (30: 10 easy, 11 medium, 9 hard) ===
   ['sp01', 'Sports', 'easy', 'Players per side on a cricket field?', ['11', '9', '10', '12'], 0, 'A cricket team fields 11 players per side.'],
   ['sp02', 'Sports', 'easy', 'Players per side in football?', ['11', '7', '9', '10'], 0, 'A football team plays with 11 players per side.'],
   ['sp03', 'Sports', 'easy', 'Which sport uses a shuttlecock?', ['Badminton', 'Tennis', 'Squash', 'Hockey'], 0, 'Badminton is played using a racket and shuttlecock.'],
@@ -11,6 +11,9 @@ export const QUIZ_DATA_PART_2 = [
   ['sp05', 'Sports', 'easy', 'Which sport has checkmate?', ['Chess', 'Carrom', 'Ludo', 'Polo'], 0, 'Checkmate wins a game of chess.'],
   ['sp06', 'Sports', 'easy', 'Rings on the Olympic flag?', ['5', '4', '6', '7'], 0, 'The Olympic flag features 5 interlocking rings.'],
   ['sp07', 'Sports', 'easy', 'Which sport is played at Wimbledon?', ['Tennis', 'Golf', 'Cricket', 'Rugby'], 0, 'Wimbledon is the oldest Grand Slam tennis tournament.'],
+  ['sp21', 'Sports', 'easy', 'How many runs is a ball hit over the cricket boundary without bouncing?', ['6', '4', '2', '8'], 0, 'A shot clearing the boundary on the full scores 6 runs.'],
+  ['sp22', 'Sports', 'easy', 'Which sport uses a cue stick and coloured balls on a table?', ['Billiards', 'Bowling', 'Baseball', 'Squash'], 0, 'Cue sports such as billiards use a cue stick and table balls.'],
+  ['sp23', 'Sports', 'easy', 'How many minutes is a regulation football match excluding added time?', ['90', '60', '80', '100'], 0, 'A regulation football match consists of two 45-minute halves.'],
   ['sp08', 'Sports', 'medium', 'Players per side on a basketball court?', ['5', '6', '7', '4'], 0, 'Each basketball team has 5 players on the court.'],
   ['sp09', 'Sports', 'medium', 'How often are the Summer Olympics held?', ['Every 4 years', 'Every 2 years', 'Every 3 years', 'Every 5 years'], 0, 'The Summer Olympic Games are held every 4 years.'],
   ['sp10', 'Sports', 'medium', 'Which sport is Neeraj Chopra known for?', ['Javelin throw', 'Shot put', 'Discus', 'Long jump'], 0, 'Neeraj Chopra is an Olympic gold medalist in javelin throw.'],
@@ -18,14 +21,21 @@ export const QUIZ_DATA_PART_2 = [
   ['sp12', 'Sports', 'medium', 'Which country won the first FIFA World Cup?', ['Uruguay', 'Brazil', 'Italy', 'Argentina'], 0, 'Uruguay won the inaugural 1930 FIFA World Cup.'],
   ['sp13', 'Sports', 'medium', 'Which sport is PV Sindhu known for?', ['Badminton', 'Tennis', 'Boxing', 'Wrestling'], 0, 'PV Sindhu is an Indian Olympic medalist in badminton.'],
   ['sp14', 'Sports', 'medium', 'Which sport uses the term birdie?', ['Golf', 'Baseball', 'Hockey', 'Boxing'], 0, 'In golf, one stroke under par is called a birdie.'],
+  ['sp24', 'Sports', 'medium', 'How many squares are on a standard chessboard?', ['64', '49', '81', '100'], 0, 'A standard 8x8 chessboard contains 64 squares.'],
+  ['sp25', 'Sports', 'medium', 'Which country is considered the birthplace of cricket?', ['England', 'India', 'Australia', 'South Africa'], 0, 'Cricket originated in southern England before spreading worldwide.'],
+  ['sp26', 'Sports', 'medium', 'How many points is a free throw worth in basketball?', ['1', '2', '3', '4'], 0, 'A successful free throw in basketball scores 1 point.'],
+  ['sp27', 'Sports', 'medium', 'Which trophy is awarded to the winner of the FIFA World Cup?', ['FIFA World Cup Trophy', 'Stanley Cup', 'Vince Lombardi Trophy', 'Davis Cup'], 0, 'The tournament champion lifts the FIFA World Cup Trophy.'],
   ['sp15', 'Sports', 'hard', 'In which year did India first win the Cricket World Cup?', ['1983', '1975', '1987', '2011'], 0, 'India won its first Cricket World Cup in 1983.'],
   ['sp16', 'Sports', 'hard', 'Length of a cricket pitch?', ['22 yards', '20 yards', '24 yards', '18 yards'], 0, 'A standard cricket pitch is 22 yards long.'],
   ['sp17', 'Sports', 'hard', 'Official marathon distance?', ['42.195 km', '40 km', '45 km', '41.5 km'], 0, 'The official marathon distance is 42.195 km.'],
   ['sp18', 'Sports', 'hard', "India's first individual Olympic gold winner?", ['Abhinav Bindra', 'Neeraj Chopra', 'Leander Paes', 'Milkha Singh'], 0, 'Abhinav Bindra won India’s first individual Olympic gold in 2008.'],
   ['sp19', 'Sports', 'hard', 'Maximum break in snooker without a foul bonus?', ['147', '155', '180', '100'], 0, 'A standard maximum break in snooker is 147.'],
   ['sp20', 'Sports', 'hard', 'Which city hosted the first modern Olympics?', ['Athens', 'Paris', 'London', 'Rome'], 0, 'Athens hosted the first modern Olympics in 1896.'],
+  ['sp28', 'Sports', 'hard', 'Who scored the first double century in Men ODI cricket?', ['Sachin Tendulkar', 'Virender Sehwag', 'Rohit Sharma', 'Chris Gayle'], 0, 'Sachin Tendulkar scored 200* against South Africa in 2010.'],
+  ['sp29', 'Sports', 'hard', 'How many Grand Slam tournaments are held in tennis each year?', ['4', '3', '5', '6'], 0, 'There are 4 annual tennis Grand Slams: Australian, French, Wimbledon, and US Open.'],
+  ['sp30', 'Sports', 'hard', 'What is the regulation diameter of a basketball hoop?', ['18 inches', '15 inches', '20 inches', '12 inches'], 0, 'A standard basketball rim has an inside diameter of 18 inches.'],
 
-  // === INDIA (20: 7 easy, 7 medium, 6 hard) ===
+  // === INDIA (30: 10 easy, 11 medium, 9 hard) ===
   ['in01', 'India', 'easy', 'What is the capital of India?', ['New Delhi', 'Mumbai', 'Kolkata', 'Chennai'], 0, 'New Delhi is the capital of India.'],
   ['in02', 'India', 'easy', "What is India's national bird?", ['Peacock', 'Parrot', 'Sparrow', 'Eagle'], 0, 'The Indian peacock is the national bird of India.'],
   ['in03', 'India', 'easy', "What is India's national animal?", ['Tiger', 'Lion', 'Elephant', 'Leopard'], 0, 'The Bengal tiger is India’s national animal.'],
@@ -33,6 +43,9 @@ export const QUIZ_DATA_PART_2 = [
   ['in05', 'India', 'easy', 'In which city is the Taj Mahal?', ['Agra', 'Delhi', 'Jaipur', 'Lucknow'], 0, 'The Taj Mahal stands in Agra, Uttar Pradesh.'],
   ['in06', 'India', 'easy', "India's Independence Day is on?", ['15 August', '26 January', '2 October', '14 November'], 0, 'India celebrates Independence Day on 15 August.'],
   ['in07', 'India', 'easy', 'Which city is called the Pink City?', ['Jaipur', 'Jodhpur', 'Udaipur', 'Bhopal'], 0, 'Jaipur is popularly known as the Pink City.'],
+  ['in21', 'India', 'easy', 'Which sacred river flows from the Himalayas to the Bay of Bengal?', ['Ganga', 'Yamuna', 'Godavari', 'Kaveri'], 0, 'The Ganga (Ganges) flows from the Himalayas into the Bay of Bengal.'],
+  ['in22', 'India', 'easy', 'Which festival is known as the Festival of Lights in India?', ['Diwali', 'Holi', 'Pongal', 'Baisakhi'], 0, 'Diwali is widely celebrated as the Festival of Lights.'],
+  ['in23', 'India', 'easy', 'What is the official currency of India?', ['Indian Rupee', 'Bangladeshi Taka', 'Nepalese Rupee', 'Sri Lankan Rupee'], 0, 'The Indian Rupee (INR) is the official currency of India.'],
   ['in08', 'India', 'medium', "Who was India's first Prime Minister?", ['Jawaharlal Nehru', 'Sardar Patel', 'Rajendra Prasad', 'B R Ambedkar'], 0, 'Jawaharlal Nehru served as India’s first Prime Minister.'],
   ['in09', 'India', 'medium', "Who was India's first President?", ['Rajendra Prasad', 'S Radhakrishnan', 'Jawaharlal Nehru', 'Zakir Husain'], 0, 'Dr. Rajendra Prasad was India’s first President.'],
   ['in10', 'India', 'medium', 'Which is the largest Indian state by area?', ['Rajasthan', 'Maharashtra', 'Madhya Pradesh', 'Uttar Pradesh'], 0, 'Rajasthan is India’s largest state by land area.'],
@@ -40,10 +53,17 @@ export const QUIZ_DATA_PART_2 = [
   ['in12', 'India', 'medium', 'Spokes in the Ashoka Chakra?', ['24', '20', '22', '32'], 0, 'The Ashoka Chakra has 24 evenly spaced spokes.'],
   ['in13', 'India', 'medium', 'Which is the smallest Indian state by area?', ['Goa', 'Sikkim', 'Tripura', 'Kerala'], 0, 'Goa is the smallest Indian state by area.'],
   ['in14', 'India', 'medium', 'In which year did the Constitution take effect?', ['1950', '1947', '1949', '1952'], 0, 'The Constitution of India took effect on 26 January 1950.'],
+  ['in24', 'India', 'medium', 'Which city is known as the Silicon Valley of India?', ['Bengaluru', 'Hyderabad', 'Pune', 'Chennai'], 0, 'Bengaluru is India’s leading information technology hub.'],
+  ['in25', 'India', 'medium', "What is the name of India's national space agency?", ['ISRO', 'DRDO', 'BARC', 'HAL'], 0, 'ISRO stands for Indian Space Research Organisation.'],
+  ['in26', 'India', 'medium', 'In which state is the Konark Sun Temple located?', ['Odisha', 'Karnataka', 'Gujarat', 'Maharashtra'], 0, 'The 13th-century Sun Temple is located at Konark in Odisha.'],
+  ['in27', 'India', 'medium', 'Which Indian city stands on the banks of the Hooghly River?', ['Kolkata', 'Patna', 'Varanasi', 'Surat'], 0, 'Kolkata sits along the eastern bank of the Hooghly River.'],
   ['in15', 'India', 'hard', 'Who built the Red Fort in Delhi?', ['Shah Jahan', 'Akbar', 'Babur', 'Aurangzeb'], 0, 'Mughal emperor Shah Jahan commissioned the Red Fort in Delhi.'],
   ['in16', 'India', 'hard', 'Which state has the longest mainland coastline?', ['Gujarat', 'Tamil Nadu', 'Andhra Pradesh', 'Maharashtra'], 0, 'Gujarat has India’s longest mainland coastline.'],
   ['in17', 'India', 'hard', 'Who was the first Indian in space?', ['Rakesh Sharma', 'Kalpana Chawla', 'Vikram Sarabhai', 'Sunita Williams'], 0, 'Rakesh Sharma flew to space in 1984 aboard Soyuz T-11.'],
   ['in18', 'India', 'hard', 'Where is Kaziranga National Park?', ['Assam', 'West Bengal', 'Odisha', 'Meghalaya'], 0, 'Kaziranga National Park is located in Assam.'],
   ['in19', 'India', 'hard', 'Who founded the Maurya Empire?', ['Chandragupta Maurya', 'Ashoka', 'Bindusara', 'Samudragupta'], 0, 'Chandragupta Maurya founded the Maurya Empire.'],
   ['in20', 'India', 'hard', 'In which year was the Dandi March?', ['1930', '1920', '1942', '1919'], 0, 'Mahatma Gandhi led the Dandi Salt March in 1930.'],
+  ['in28', 'India', 'hard', "Who chaired the Drafting Committee of India's Constitution?", ['B R Ambedkar', 'Rajendra Prasad', 'Sardar Patel', 'K M Munshi'], 0, 'Dr. B. R. Ambedkar chaired the Constitution Drafting Committee.'],
+  ['in29', 'India', 'hard', 'Which Indian mission landed near the lunar south pole in 2023?', ['Chandrayaan-3', 'Chandrayaan-1', 'Mangalyaan', 'Aditya-L1'], 0, 'Chandrayaan-3 landed near the Moon’s south pole in August 2023.'],
+  ['in30', 'India', 'hard', 'In which year was the Reserve Bank of India established?', ['1935', '1947', '1950', '1921'], 0, 'The Reserve Bank of India was established on 1 April 1935.'],
 ];

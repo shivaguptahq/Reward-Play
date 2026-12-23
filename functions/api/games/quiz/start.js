@@ -64,6 +64,9 @@ export async function onRequestPost(context) {
         sessionId: existing.session_id,
         category: meta.category || category,
         mode: existing.mode,
+        questionIds: Array.isArray(meta.questionIds)
+          ? meta.questionIds
+          : meta.questionsPublic.map((q) => q.id),
         questions: meta.questionsPublic,
         startedAt: Number(existing.started_at),
       });
@@ -91,6 +94,8 @@ export async function onRequestPost(context) {
     nextQuizSeq,
     questionIds: questions.map((q) => q.id),
     questionCorrectIds: questions.map((q) => q.correctId),
+    questionCorrectTexts: questions.map((q) => q.options[q.correctId]),
+    questionOptionSets: questions.map((q) => q.options),
     questionDifficulties: questions.map((q) => q.difficulty),
     questionsPublic,
     answers: [],
@@ -127,6 +132,7 @@ export async function onRequestPost(context) {
     sessionId,
     category,
     mode,
+    questionIds: metrics.questionIds,
     questions: questionsPublic,
     startedAt: now,
     rewardedQuizzesToday: bbCounter.rewardedSessions,

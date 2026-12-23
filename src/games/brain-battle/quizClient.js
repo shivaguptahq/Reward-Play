@@ -8,32 +8,23 @@ import {
   makeSessionId,
 } from '../../services/gamePlatformClient.js';
 import {
-  DIFFICULTY_TENTHS,
   QUIZ_CATEGORIES,
-  pickByDifficulty343,
-} from '../../../functions/_lib/quizBank.js';
+  ensureQuizDataInStorage,
+  getCategoryQuestionsFromStorage,
+} from './data.js';
 
 export const QUIZ_WHEEL_CATEGORIES = QUIZ_CATEGORIES;
 
 const DEMO_QUIZ_SEQ_KEY = 'rp_demo_quiz_history_v2';
 const TENTHS_SCALE = 100_000;
-const demoSessionBanks = new Map();
 
-async function getDemoQuizBank() {
-  const [{ QUIZ_DATA_PART_1 }, { QUIZ_DATA_PART_2 }, { QUIZ_DATA_PART_3 }] = await Promise.all([
-    import('../../../functions/_lib/quizData1.js'),
-    import('../../../functions/_lib/quizData2.js'),
-    import('../../../functions/_lib/quizData3.js'),
-  ]);
-  return [...QUIZ_DATA_PART_1, ...QUIZ_DATA_PART_2, ...QUIZ_DATA_PART_3].map((t) => ({
-    id: t[0],
-    category: t[1],
-    difficulty: t[2],
-    text: t[3],
-    options: t[4],
-    correctId: t[5],
-    explanation: t[6],
-  }));
+function fisherYatesShuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 function loadDemoSeenHistory() {
@@ -53,21 +44,13 @@ function saveDemoSeenHistory(hist) {
   }
 }
 
-function pickDemoBonusPercent() {
-  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-    const buf = new Uint32Array(1);
-    crypto.getRandomValues(buf);
-    return 100 + (buf[0] % 51);
-  }
-  return 100 + Math.floor(Math.random() * 51);
-}
-
 export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = 'standard' } = {}) {
   const normalizedCat = QUIZ_CATEGORIES.includes(category) ? category : QUIZ_CATEGORIES[0];
   const sessionId = makeSessionId('brain_battle');
+  ensureQuizDataInStorage();
 
   if (isBrowserMode()) {
-    const bank = await getDemoQuizBank();
+    const catPool = getCategoryQuestionsFromStorage(normalizedCat);
     const hist = loadDemoSeenHistory();
     const recentMin = Math.max(1, hist.seq - 1);
     const excludedIds = new Set(
@@ -76,12 +59,15 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
         .map(([id]) => id)
     );
 
-    const catPool = bank.filter((q) => q.category === normalizedCat);
-    const selected = pickByDifficulty343({
-      pool: catPool.length >= 10 ? catPool : bank,
-      excludedIds,
-      seed: `${sessionId}_${Date.now()}_${Math.random()}`,
-    });
+    const unseen = fisherYatesShuffle(catPool.filter((q) => !excludedIds.has(q.id)));
+    const seenFallback = fisherYatesShuffle(catPool.filter((q) => excludedIds.has(q.id)));
+    const selected = [...unseen, ...seenFallback].slice(0, 10).map((q, index) => ({
+      index,
+      id: q.id,
+      category: normalizedCat,
+      text: q.text,
+      options: fisherYatesShuffle(q.options),
+    }));
 
     const st = _loadDemoState();
     st.continuePlaying = { gameId: 'brain_battle', level: 1, mode };
@@ -91,17 +77,17 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
       mode,
       category: normalizedCat,
       startedAt: Date.now(),
+      questionIds: selected.map((q) => q.id),
       answers: [],
       score: 0,
       correctCount: 0,
       baseTenths: 0,
       streak: 0,
       maxStreak: 0,
-      pendingTenths: null,
+      pendingTenths: 0,
       status: 'active',
     };
     _saveDemoState(st);
-    demoSessionBanks.set(sessionId, selected);
 
     return {
       ok: true,
@@ -109,14 +95,8 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
       category: normalizedCat,
       mode,
       startedAt: st.sessions[sessionId].startedAt,
-      questions: selected.map((q, index) => ({
-        index,
-        id: q.id,
-        category: q.category,
-        difficulty: q.difficulty,
-        text: q.text,
-        options: q.options,
-      })),
+      questionIds: selected.map((q) => q.id),
+      questions: selected,
     };
   }
 
@@ -130,29 +110,20 @@ export async function submitQuizAnswer({
   sessionId,
   questionIndex,
   selectedOption,
+  selectedOptionText = null,
   timedOut = false,
 }) {
   if (isBrowserMode()) {
     const st = _loadDemoState();
     const sess = st.sessions[sessionId];
-    const bank = demoSessionBanks.get(sessionId);
-    if (!sess || !bank) throw new Error('Quiz session expired.');
+    if (!sess) throw new Error('Quiz session expired.');
 
     const existing = sess.answers.find((a) => a.index === questionIndex);
     if (existing) {
-      return {
-        ok: true,
-        alreadyRecorded: true,
-        ...existing,
-        scoreSoFar: sess.score,
-        correctCount: sess.correctCount,
-        baseTenthsSoFar: sess.baseTenths,
-        streak: sess.streak,
-        maxStreak: sess.maxStreak,
-      };
+      throw new Error('Only one answer per question is allowed.');
     }
 
-    const q = bank[questionIndex];
+    const qId = sess.questionIds?.[questionIndex] || '';
     const isTimedOut =
       Boolean(timedOut) ||
       selectedOption === null ||
@@ -160,28 +131,20 @@ export async function submitQuizAnswer({
       Number(selectedOption) < 0 ||
       Number(selectedOption) > 3;
 
-    const correct = !isTimedOut && Number(selectedOption) === q.correctId;
-    const tenthsEarned = correct ? DIFFICULTY_TENTHS[q.difficulty] || 2 : 0;
-    const pointsEarned = correct ? 100 : 0;
-
-    sess.streak = correct ? sess.streak + 1 : 0;
-    sess.maxStreak = Math.max(sess.maxStreak, sess.streak);
-    sess.score += pointsEarned;
-    sess.correctCount += correct ? 1 : 0;
-    sess.baseTenths += tenthsEarned;
-
+    // Browser Demo Mode contains NO server answers and awards NO offline diamonds.
     const record = {
       index: questionIndex,
-      questionId: q.id,
-      difficulty: q.difficulty,
+      questionId: qId,
       selectedOption: isTimedOut ? null : Number(selectedOption),
-      correctId: q.correctId,
-      explanation: q.explanation,
+      selectedOptionText: isTimedOut ? null : selectedOptionText,
+      correctId: null,
+      explanation: 'Answers and rewards are verified on the server in Telegram Mini App mode.',
       timedOut: isTimedOut,
-      correct,
-      tenthsEarned,
-      pointsEarned,
+      correct: false,
+      tenthsEarned: 0,
+      pointsEarned: 0,
     };
+    sess.streak = 0;
     sess.answers.push(record);
     _saveDemoState(st);
 
@@ -198,7 +161,7 @@ export async function submitQuizAnswer({
 
   return apiRequest('/api/games/quiz/answer', {
     method: 'POST',
-    body: { sessionId, questionIndex, selectedOption, timedOut },
+    body: { sessionId, questionIndex, selectedOption, selectedOptionText, timedOut },
   });
 }
 
@@ -208,7 +171,6 @@ export async function finishQuizSession({ sessionId, action = 'claim' }) {
   if (isBrowserMode()) {
     const st = _loadDemoState();
     const sess = st.sessions[sessionId];
-    const bank = demoSessionBanks.get(sessionId) || [];
     if (!sess) throw new Error('Quiz session missing.');
 
     // Idempotent return if already settled
@@ -235,31 +197,21 @@ export async function finishQuizSession({ sessionId, action = 'claim' }) {
 
     const correctCount = sess.correctCount;
     const totalScore = sess.score;
-    const stars = correctCount >= 9 ? 3 : correctCount >= 6 ? 2 : correctCount >= 4 ? 1 : 0;
+    const stars = 0;
 
-    // Calculate pendingTenths once per session
-    if (sess.pendingTenths === null || sess.pendingTenths === undefined) {
-      let baseTenths = 0;
-      for (const a of sess.answers) {
-        if (a.correct) baseTenths += DIFFICULTY_TENTHS[a.difficulty] || 2;
-      }
-      let pendingTenths = 0;
-      if (baseTenths > 0) {
-        const bonusPct = pickDemoBonusPercent();
-        pendingTenths = Math.min(50, Math.round((baseTenths * bonusPct) / 100));
-      }
-      sess.pendingTenths = pendingTenths;
-      sess.stars = stars;
-
+    if (!sess.historyRecorded) {
       const hist = loadDemoSeenHistory();
       hist.seq += 1;
-      bank.forEach((q) => {
-        hist.byId[q.id] = hist.seq;
-      });
+      for (const qId of sess.questionIds || []) {
+        hist.byId[qId] = hist.seq;
+      }
       saveDemoSeenHistory(hist);
+      sess.historyRecorded = true;
     }
 
-    const pendingTenths = Number(sess.pendingTenths || 0);
+    sess.pendingTenths = 0;
+    sess.stars = stars;
+    const pendingTenths = 0;
 
     // Preview only: return earned amount without crediting balance
     if (safeAction === 'preview') {
