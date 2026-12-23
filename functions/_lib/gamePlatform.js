@@ -30,13 +30,15 @@ export const DEFAULT_GAME_CONFIGS = {
     gameId: 'brain_battle',
     enabled: true,
     rewardConfig: {
-      perCorrectDiamonds: 0.02,
-      perfectBonusDiamonds: 0.1,
+      easyDiamonds: 0.2,
+      mediumDiamonds: 0.3,
+      hardDiamonds: 0.5,
+      maxGameDiamonds: 5,
       questionsPerQuiz: 10,
-      secondsPerQuestion: 15,
-      minDurationMs: 12000,
+      secondsPerQuestion: 5,
+      minDurationMs: 5000,
     },
-    dailyDiamondCapUnits: toUnits(1.5),
+    dailyDiamondCapUnits: toUnits(5),
     dailySessionLimit: 5,
     adLimits: { result_double: 5, lifeline_5050: 3 },
     minAppVersion: '1.0.0',
@@ -457,7 +459,9 @@ export async function settleVerifiedGameReward({
   const gameCounter = counters[gameId] || { diamondsEarnedUnits: 0, rewardedSessions: 0, adCounts: {} };
 
   const globalCapUnits = Number(globalCfg.dailyDiamondCapUnits || toUnits(5));
-  const gameCapUnits = Number(gameCfg?.dailyDiamondCapUnits || toUnits(5));
+  const rawGameCapUnits = Number(gameCfg?.dailyDiamondCapUnits || toUnits(5));
+  const gameCapUnits =
+    gameId === 'brain_battle' ? Math.max(toUnits(5), rawGameCapUnits) : rawGameCapUnits;
   const gameSessionLimit = Number(gameCfg?.dailySessionLimit || 0);
 
   const globalRoom = Math.max(0, globalCapUnits - globalEarnedUnits);
@@ -474,7 +478,9 @@ export async function settleVerifiedGameReward({
   let eligibleUnits = Math.max(0, Number(evalRes.baseRewardUnits || 0));
   let capReason = '';
 
-  if (sessionLimitReached && !evalRes.isFirstClear) {
+  if (evalRes.exactDoublePayout) {
+    eligibleUnits = Math.max(0, Number(evalRes.baseRewardUnits || 0));
+  } else if (sessionLimitReached && !evalRes.isFirstClear) {
     eligibleUnits = 0;
     capReason = 'Today’s session reward limit reached. Game remains playable!';
   } else if (eligibleUnits > 0 && Math.min(globalRoom, gameRoom) <= 0) {

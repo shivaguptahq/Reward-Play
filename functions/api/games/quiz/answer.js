@@ -1,10 +1,8 @@
 import { errorJson, json, readJsonBody } from '../../../_lib/response.js';
 import { authenticateRequest } from '../../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../../_lib/rateLimit.js';
-import { loadMergedQuizBank } from '../../../_lib/quizBank.js';
+import { DIFFICULTY_TENTHS, loadMergedQuizBank } from '../../../_lib/quizBank.js';
 import { safeJsonParse } from '../../../_lib/gamePlatform.js';
-
-const QUESTION_WINDOW_MS = 16_500; // 15s question + 1.5s latency grace
 
 export async function onRequestPost(context) {
   const auth = await authenticateRequest(context);
@@ -28,9 +26,10 @@ export async function onRequestPost(context) {
 
   const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
   const questionIndex = Number(body.questionIndex);
-  const selectedOption = body.selectedOption === null || body.selectedOption === undefined
-    ? null
-    : Number(body.selectedOption);
+  const selectedOption =
+    body.selectedOption === null || body.selectedOption === undefined
+      ? null
+      : Number(body.selectedOption);
 
   if (!sessionId || !Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= 10) {
     return errorJson('INVALID_ANSWER_PAYLOAD', 'Valid sessionId and questionIndex (0-9) required.', 400);
@@ -48,7 +47,6 @@ export async function onRequestPost(context) {
   const metrics = safeJsonParse(sessionRow.metrics_json, {});
   const existingAnswers = Array.isArray(metrics.answers) ? metrics.answers : [];
 
-  // Idempotent return if this question was already submitted (network retry safe per Section 7.6)
   const already = existingAnswers.find((a) => a.index === questionIndex);
   if (already) {
     return json({
@@ -56,6 +54,7 @@ export async function onRequestPost(context) {
       alreadyRecorded: true,
       ...already,
       scoreSoFar: metrics.score || 0,
+      baseTenthsSoFar: metrics.baseTenths || 0,
       streak: metrics.streak || 0,
       maxStreak: metrics.maxStreak || 0,
     });
@@ -72,46 +71,52 @@ export async function onRequestPost(context) {
     return errorJson('QUESTION_NOT_FOUND', 'Quiz question missing.', 404);
   }
 
-  const qStart = Number(metrics.questionStartedAt || sessionRow.started_at || now);
-  const elapsedMs = Math.max(0, now - qStart);
-  const timedOut =
-    selectedOption === null ||
-    selectedOption < 0 ||
-    selectedOption > 3 ||
-    elapsedMs > QUESTION_WINDOW_MS;
+  const sessionCorrectId = Array.isArray(metrics.questionCorrectIds)
+    ? Number(metrics.questionCorrectIds[questionIndex])
+    : Number(q.correctId);
+  const difficulty =
+    (Array.isArray(metrics.questionDifficulties) && metrics.questionDifficulties[questionIndex]) ||
+    q.difficulty ||
+    'easy';
 
-  const isCorrect = !timedOut && selectedOption === q.correctId;
-  const speedBonus = isCorrect
-    ? Math.max(0, Math.min(25, Math.round(25 * (1 - Math.min(15_000, elapsedMs) / 15_000))))
-    : 0;
-  const pointsEarned = isCorrect ? 100 + speedBonus : 0;
+  const timedOut =
+    Boolean(body.timedOut) ||
+    selectedOption === null ||
+    !Number.isInteger(selectedOption) ||
+    selectedOption < 0 ||
+    selectedOption > 3;
+
+  const isCorrect = !timedOut && selectedOption === sessionCorrectId;
+  const tenthsEarned = isCorrect ? DIFFICULTY_TENTHS[difficulty] || 2 : 0;
+  const pointsEarned = isCorrect ? 100 : 0;
 
   const nextStreak = isCorrect ? Number(metrics.streak || 0) + 1 : 0;
   const nextMaxStreak = Math.max(Number(metrics.maxStreak || 0), nextStreak);
   const nextScore = Number(metrics.score || 0) + pointsEarned;
   const nextCorrectCount = Number(metrics.correctCount || 0) + (isCorrect ? 1 : 0);
+  const nextBaseTenths = Number(metrics.baseTenths || 0) + tenthsEarned;
 
   const answerRecord = {
     index: questionIndex,
     questionId: q.id,
+    difficulty,
     selectedOption: timedOut ? null : selectedOption,
-    correctId: q.correctId,
+    correctId: sessionCorrectId,
     explanation: q.explanation,
     timedOut,
     correct: isCorrect,
-    speedBonus,
+    tenthsEarned,
     pointsEarned,
-    elapsedMs,
   };
 
-  // Next question starts after 1.5s reveal delay (unless final question)
   const nextMetrics = {
     ...metrics,
     answers: [...existingAnswers, answerRecord],
     currentIndex: questionIndex + 1,
-    questionStartedAt: now + 1500,
+    questionStartedAt: now + 900,
     score: nextScore,
     correctCount: nextCorrectCount,
+    baseTenths: nextBaseTenths,
     streak: nextStreak,
     maxStreak: nextMaxStreak,
   };
@@ -126,6 +131,7 @@ export async function onRequestPost(context) {
     ...answerRecord,
     scoreSoFar: nextScore,
     correctCount: nextCorrectCount,
+    baseTenthsSoFar: nextBaseTenths,
     streak: nextStreak,
     maxStreak: nextMaxStreak,
   });

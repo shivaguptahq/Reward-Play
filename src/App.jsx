@@ -1,9 +1,8 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { RewardProvider, useRewards } from './context/RewardContext.jsx';
 import { RP_PAGE_TRANSITION } from './styles/motion.js';
-import { initInAppInterstitialOnce } from './services/monetag.js';
 import BottomNav from './components/layout/BottomNav.jsx';
 import Home from './pages/Home.jsx';
 import Games from './pages/Games.jsx';
@@ -95,10 +94,6 @@ function AppShell() {
 }
 
 export default function App() {
-  useEffect(() => {
-    initInAppInterstitialOnce();
-  }, []);
-
   return (
     <RewardProvider>
       <BrowserRouter>

@@ -5,16 +5,16 @@ import { QUIZ_DATA_PART_3 } from './quizData3.js';
 export const QUIZ_CATEGORIES = [
   'General Knowledge',
   'Science',
-  'Geography',
-  'History',
   'Sports',
+  'India',
   'Technology',
-  'Animals',
-  'Space',
-  'Everyday Knowledge',
-  'Entertainment',
-  'Mixed',
 ];
+
+export const DIFFICULTY_TENTHS = {
+  easy: 2,   // 0.2 diamonds
+  medium: 3, // 0.3 diamonds
+  hard: 5,   // 0.5 diamonds
+};
 
 function hydrateTuple(tuple) {
   return {
@@ -48,7 +48,7 @@ function seededHash(str) {
   return h >>> 0;
 }
 
-function shuffleWithSeed(arr, seedStr) {
+export function shuffleWithSeed(arr, seedStr) {
   const copy = [...arr];
   let s = seededHash(seedStr) || 1;
   for (let i = copy.length - 1; i > 0; i--) {
@@ -57,6 +57,25 @@ function shuffleWithSeed(arr, seedStr) {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+/**
+ * Shuffles the 4 options for a question and returns the new `options` array and updated `correctId`.
+ */
+export function shuffleQuestionOptions(question, seedStr) {
+  const opts = Array.isArray(question.options) ? question.options : [];
+  const origCorrectIdx = Number(question.correctId || 0);
+  const indexed = opts.map((text, origIdx) => ({
+    text,
+    isCorrect: origIdx === origCorrectIdx,
+  }));
+  const mixed = shuffleWithSeed(indexed, `${seedStr}_opts_${question.id}`);
+  const nextCorrectId = mixed.findIndex((item) => item.isCorrect);
+  return {
+    ...question,
+    options: mixed.map((item) => item.text),
+    correctId: nextCorrectId >= 0 ? nextCorrectId : 0,
+  };
 }
 
 export async function loadMergedQuizBank(db) {
@@ -71,18 +90,20 @@ export async function loadMergedQuizBank(db) {
       } catch {
         // ignore
       }
-      map.set(row.id, {
-        id: row.id,
-        category: row.category,
-        difficulty: row.difficulty,
-        text: row.question_text,
-        options: Array.isArray(opts) ? opts : [],
-        correctId: Number(row.correct_id || 0),
-        explanation: row.explanation || '',
-        language: row.language || 'en',
-        source: row.source || 'admin',
-        active: Boolean(row.active),
-      });
+      if (QUIZ_CATEGORIES.includes(row.category)) {
+        map.set(row.id, {
+          id: row.id,
+          category: row.category,
+          difficulty: row.difficulty,
+          text: row.question_text,
+          options: Array.isArray(opts) ? opts : [],
+          correctId: Number(row.correct_id || 0),
+          explanation: row.explanation || '',
+          language: row.language || 'en',
+          source: row.source || 'admin',
+          active: Boolean(row.active),
+        });
+      }
     }
   } catch {
     // Graceful fallback if quiz_questions empty/unmigrated
@@ -90,30 +111,40 @@ export async function loadMergedQuizBank(db) {
   return map;
 }
 
-function pickByDifficulty({ pool, excludedIds, seed }) {
-  const freshPool = pool.filter((q) => !excludedIds.has(q.id));
-  const fallbackPool = freshPool.length >= 15 ? freshPool : pool;
-
+/**
+ * Selects 10 unique random questions per game: 3 easy, 4 medium, 3 hard,
+ * avoiding repeats against `excludedIds` while keeping exact 3/4/3 distribution.
+ */
+export function pickByDifficulty343({ pool, excludedIds, seed }) {
   const pickBucket = (diff, count, alreadyPickedIds, bucketSeed) => {
-    const primary = fallbackPool.filter((q) => q.difficulty === diff && !alreadyPickedIds.has(q.id));
-    const secondary = pool.filter((q) => q.difficulty === diff && !alreadyPickedIds.has(q.id));
-    const combined = shuffleWithSeed(primary.length >= count ? primary : secondary, bucketSeed);
-    const chosen = combined.slice(0, count);
+    const unseen = shuffleWithSeed(
+      pool.filter((q) => q.difficulty === diff && !excludedIds.has(q.id) && !alreadyPickedIds.has(q.id)),
+      `${bucketSeed}_unseen`
+    );
+    const chosen = unseen.slice(0, count);
     chosen.forEach((q) => alreadyPickedIds.add(q.id));
+
+    if (chosen.length < count) {
+      const seenFallback = shuffleWithSeed(
+        pool.filter((q) => q.difficulty === diff && !alreadyPickedIds.has(q.id)),
+        `${bucketSeed}_fallback`
+      );
+      for (const q of seenFallback) {
+        if (chosen.length >= count) break;
+        chosen.push(q);
+        alreadyPickedIds.add(q.id);
+      }
+    }
     return chosen;
   };
 
   const pickedIds = new Set();
-  const easy = pickBucket('easy', 7, pickedIds, `${seed}_e`);
-  const medium = pickBucket('medium', 2, pickedIds, `${seed}_m`);
-  const moderate = pickBucket('moderate', 1, pickedIds, `${seed}_mod`);
+  const easy = pickBucket('easy', 3, pickedIds, `${seed}_e`);
+  const medium = pickBucket('medium', 4, pickedIds, `${seed}_m`);
+  const hard = pickBucket('hard', 3, pickedIds, `${seed}_h`);
 
-  // Order: first 3 are ALWAYS easy (Section 12C), then remaining 4 easy, 2 medium, 1 moderate
-  const openingEasy = easy.slice(0, 3);
-  const rest = shuffleWithSeed([...easy.slice(3), ...medium, ...moderate], `${seed}_rest`);
-  let combined = [...openingEasy, ...rest];
+  let combined = shuffleWithSeed([...easy, ...medium, ...hard], `${seed}_order`);
 
-  // Guarantee exact count of 10 unique questions
   if (combined.length < 10) {
     const extras = shuffleWithSeed(
       pool.filter((q) => !pickedIds.has(q.id)),
@@ -125,15 +156,14 @@ function pickByDifficulty({ pool, excludedIds, seed }) {
       pickedIds.add(q.id);
     }
   }
-  return combined.slice(0, 10);
+
+  return combined.slice(0, 10).map((q) => shuffleQuestionOptions(q, seed));
 }
 
 export async function selectQuizQuestions({
   db,
   telegramId,
-  category = 'Mixed',
-  mode = 'standard',
-  dayUtc = new Date().toISOString().slice(0, 10),
+  category = 'General Knowledge',
   sessionSeed = `${Date.now()}`,
 }) {
   const bankMap = await loadMergedQuizBank(db);
@@ -141,45 +171,7 @@ export async function selectQuizQuestions({
     (q) => q.active && Array.isArray(q.options) && q.options.length === 4 && q.correctId >= 0 && q.correctId < 4
   );
 
-  // Daily Challenge shares the exact same 10 questions across all users per UTC day
-  if (mode === 'daily') {
-    if (db) {
-      const existingDaily = await db
-        .prepare('SELECT question_ids_json FROM quiz_daily_sets WHERE day_utc = ? LIMIT 1')
-        .bind(dayUtc)
-        .first();
-      if (existingDaily?.question_ids_json) {
-        try {
-          const ids = JSON.parse(existingDaily.question_ids_json);
-          const resolved = ids.map((id) => bankMap.get(id)).filter((q) => q && q.active);
-          if (resolved.length === 10) {
-            return { questions: resolved, nextQuizSeq: 0 };
-          }
-        } catch {
-          // regenerate below if invalid
-        }
-      }
-    }
-
-    const dailyChosen = pickByDifficulty({
-      pool: activeAll,
-      excludedIds: new Set(),
-      seed: `daily_challenge_${dayUtc}`,
-    });
-
-    if (db && dailyChosen.length === 10) {
-      await db
-        .prepare(
-          'INSERT OR IGNORE INTO quiz_daily_sets (day_utc, question_ids_json, created_at) VALUES (?, ?, ?)'
-        )
-        .bind(dayUtc, JSON.stringify(dailyChosen.map((q) => q.id)), Date.now())
-        .run()
-        .catch(() => {});
-    }
-    return { questions: dailyChosen, nextQuizSeq: 0 };
-  }
-
-  // Exclude questions user saw in the last 20 quizzes
+  // Exclude recently seen questions when possible
   const excludedIds = new Set();
   let nextQuizSeq = 1;
   if (db && telegramId) {
@@ -189,7 +181,7 @@ export async function selectQuizQuestions({
       .first();
     const maxSeq = Number(maxRow?.maxSeq || 0);
     nextQuizSeq = maxSeq + 1;
-    const minRecentSeq = Math.max(1, maxSeq - 19);
+    const minRecentSeq = Math.max(1, maxSeq - 1);
     const seenRows = await db
       .prepare(
         'SELECT question_id FROM quiz_question_history WHERE telegram_id = ? AND quiz_seq >= ?'
@@ -201,13 +193,10 @@ export async function selectQuizQuestions({
     }
   }
 
-  const normalizedCat = QUIZ_CATEGORIES.includes(category) ? category : 'Mixed';
-  const catPool =
-    normalizedCat === 'Mixed'
-      ? activeAll
-      : activeAll.filter((q) => q.category === normalizedCat);
+  const normalizedCat = QUIZ_CATEGORIES.includes(category) ? category : QUIZ_CATEGORIES[0];
+  const catPool = activeAll.filter((q) => q.category === normalizedCat);
 
-  const selected = pickByDifficulty({
+  const selected = pickByDifficulty343({
     pool: catPool.length >= 10 ? catPool : activeAll,
     excludedIds,
     seed: `${sessionSeed}_${normalizedCat}`,

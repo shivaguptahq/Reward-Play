@@ -30,6 +30,7 @@ import {
   browserTransferDiamonds,
 } from '../services/browserService.js';
 import { getCheckInSummary } from '../constants/checkin.js';
+import { audioManager } from '../services/audioManager.js';
 import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
 
 const DAILY_LIMIT = 100;
@@ -120,6 +121,9 @@ export function RewardProvider({ children }) {
         ...state.settings,
         [key]: Boolean(nextValue),
       };
+      if (key === 'sound') {
+        audioManager.setPrefs({ effects: Boolean(nextValue), music: Boolean(nextValue) });
+      }
       try {
         if (isBrowserDemo) {
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));

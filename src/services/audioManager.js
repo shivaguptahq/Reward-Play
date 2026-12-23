@@ -364,6 +364,28 @@ class SharedAudioManager {
         );
         break;
       // Game-specific cues
+      case 'scrollTick':
+        this._tone({
+          freq: 760,
+          endFreq: 520,
+          type: 'triangle',
+          duration: 0.032,
+          gain: 0.09,
+          pitchJitter: 0.03,
+          voiceKey: 'wtick',
+          maxConcurrent: 2,
+        });
+        break;
+      case 'timeUp':
+        this._tone({ freq: 420, endFreq: 260, type: 'triangle', duration: 0.12, gain: 0.15, voiceKey: 'tmo' });
+        this._tone({ freq: 260, endFreq: 190, type: 'triangle', duration: 0.15, delay: 0.09, gain: 0.13, voiceKey: 'tmo' });
+        this.vibrate(28);
+        break;
+      case 'quizResult':
+        [523.25, 659.25, 783.99].forEach((f, idx) =>
+          this._tone({ freq: f, type: 'triangle', duration: 0.18, delay: idx * 0.075, gain: 0.17, voiceKey: 'qres' })
+        );
+        break;
       case 'quizCorrect':
         this._tone({ freq: 620 * pitchBoost, endFreq: 930 * pitchBoost, type: 'triangle', duration: 0.16, gain: 0.19, voiceKey: 'qok' });
         this.vibrate(12);

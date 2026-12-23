@@ -38,7 +38,7 @@ export async function onRequestPost(context) {
     return errorJson('GAME_DISABLED', 'Brain Battle is temporarily unavailable.', 403);
   }
 
-  const category = QUIZ_CATEGORIES.includes(body.category) ? body.category : 'Mixed';
+  const category = QUIZ_CATEGORIES.includes(body.category) ? body.category : QUIZ_CATEGORIES[0];
   const mode =
     body.mode === 'daily' || body.mode === 'practice' ? body.mode : 'standard';
   const dayUtc = getServerDayString(new Date(now));
@@ -90,12 +90,15 @@ export async function onRequestPost(context) {
     mode,
     nextQuizSeq,
     questionIds: questions.map((q) => q.id),
+    questionCorrectIds: questions.map((q) => q.correctId),
+    questionDifficulties: questions.map((q) => q.difficulty),
     questionsPublic,
     answers: [],
     currentIndex: 0,
     questionStartedAt: now,
     score: 0,
     correctCount: 0,
+    baseTenths: 0,
     streak: 0,
     maxStreak: 0,
     lifelineUsed: false,

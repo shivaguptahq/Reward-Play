@@ -9,17 +9,6 @@ export const AD_FAILED_MSG = 'Advertisement could not be completed. Please try a
 // High enough never to cut off an ad being watched (~30-45s), low enough to recover if SDK hangs
 export const AD_SAFETY_TIMEOUT_MS = 65_000;
 
-export const IN_APP_INTERSTITIAL_CONFIG = {
-  type: 'inApp',
-  inAppSettings: {
-    frequency: 2,
-    capping: 0.1,
-    interval: 30,
-    timeout: 5,
-    everyPage: false,
-  },
-};
-
 export class MonetagError extends Error {
   constructor(code, message, cause = null) {
     super(message);
@@ -30,7 +19,6 @@ export class MonetagError extends Error {
 }
 
 let activeAdPromise = null;
-let inAppInitialized = false;
 
 function getMonetagSdkFn() {
   if (typeof window === 'undefined') return null;
@@ -143,49 +131,12 @@ export function showRewardedPopup({ timeoutMs = AD_SAFETY_TIMEOUT_MS } = {}) {
 }
 
 /**
- * Initialises Monetag Automatic In-App Interstitial at most once per app load.
- * Grants zero reward and waits briefly for async SDK script readiness if not yet attached.
+ * Automatic in-app interstitials are disabled: ads may only run on explicit user reward taps.
  */
-export function initInAppInterstitialOnce(overrides = {}) {
-  if (inAppInitialized || typeof window === 'undefined') {
-    return false;
-  }
-
-  const runInit = () => {
-    if (inAppInitialized) return true;
-    const fn = getMonetagSdkFn();
-    if (!fn) return false;
-    inAppInitialized = true;
-    const config = {
-      type: 'inApp',
-      inAppSettings: {
-        ...IN_APP_INTERSTITIAL_CONFIG.inAppSettings,
-        ...(overrides && typeof overrides === 'object' ? overrides : {}),
-      },
-    };
-    try {
-      Promise.resolve(fn(config)).catch(() => {});
-    } catch {
-      // Ignore automatic in-app interstitial failure cleanly
-    }
-    return true;
-  };
-
-  if (runInit()) return true;
-
-  // SDK script in index.html loads async; attach a single load listener cleanly
-  const sdkScript = document.querySelector(`script[data-zone="${MONETAG_ZONE_ID}"]`);
-  if (sdkScript) {
-    const onLoad = () => {
-      runInit();
-      sdkScript.removeEventListener('load', onLoad);
-    };
-    sdkScript.addEventListener('load', onLoad);
-  }
+export function initInAppInterstitialOnce() {
   return false;
 }
 
 export function resetMonetagStateForTests() {
   activeAdPromise = null;
-  inAppInitialized = false;
 }

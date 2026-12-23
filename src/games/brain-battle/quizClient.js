@@ -7,23 +7,16 @@ import {
   applyDemoMissionsAndProgress,
   makeSessionId,
 } from '../../services/gamePlatformClient.js';
-import { DEFAULT_PLATFORM_LIMITS, getMasterGameById } from '../../config/masterGames.js';
+import {
+  DIFFICULTY_TENTHS,
+  QUIZ_CATEGORIES,
+  pickByDifficulty343,
+} from '../../../functions/_lib/quizBank.js';
 
-export const BRAIN_BATTLE_CATEGORIES = [
-  'General Knowledge',
-  'Science',
-  'Geography',
-  'History',
-  'Sports',
-  'Technology',
-  'Animals',
-  'Space',
-  'Everyday Knowledge',
-  'Entertainment',
-  'Mixed',
-];
+export const QUIZ_WHEEL_CATEGORIES = QUIZ_CATEGORIES;
 
-const DEMO_QUIZ_SEQ_KEY = 'rp_demo_quiz_history_v1';
+const DEMO_QUIZ_SEQ_KEY = 'rp_demo_quiz_history_v2';
+const TENTHS_SCALE = 100_000;
 const demoSessionBanks = new Map();
 
 async function getDemoQuizBank() {
@@ -46,9 +39,9 @@ async function getDemoQuizBank() {
 function loadDemoSeenHistory() {
   try {
     const raw = localStorage.getItem(DEMO_QUIZ_SEQ_KEY);
-    return raw ? JSON.parse(raw) : { seq: 0, byId: {}, reports: [] };
+    return raw ? JSON.parse(raw) : { seq: 0, byId: {} };
   } catch {
-    return { seq: 0, byId: {}, reports: [] };
+    return { seq: 0, byId: {} };
   }
 }
 
@@ -60,61 +53,51 @@ function saveDemoSeenHistory(hist) {
   }
 }
 
-export async function startQuizSession({ category = 'Mixed', mode = 'standard' }) {
+function pickDemoBonusPercent() {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return 100 + (buf[0] % 51);
+  }
+  return 100 + Math.floor(Math.random() * 51);
+}
+
+export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = 'standard' } = {}) {
+  const normalizedCat = QUIZ_CATEGORIES.includes(category) ? category : QUIZ_CATEGORIES[0];
   const sessionId = makeSessionId('brain_battle');
+
   if (isBrowserMode()) {
     const bank = await getDemoQuizBank();
     const hist = loadDemoSeenHistory();
-    const dayUtc = new Date().toISOString().slice(0, 10);
-    const recentMin = Math.max(1, hist.seq - 19);
-    const excluded = new Set(
+    const recentMin = Math.max(1, hist.seq - 1);
+    const excludedIds = new Set(
       Object.entries(hist.byId || {})
         .filter(([, seq]) => seq >= recentMin)
         .map(([id]) => id)
     );
 
-    const pool =
-      category === 'Mixed' ? bank : bank.filter((q) => q.category === category);
-
-    const pickN = (diff, count, already, seedSalt = 0) => {
-      const fresh = pool.filter((q) => q.difficulty === diff && !excluded.has(q.id) && !already.has(q.id));
-      const usable = fresh.length >= count ? fresh : pool.filter((q) => q.difficulty === diff && !already.has(q.id));
-      const sorted = [...usable];
-      if (mode === 'daily') {
-        sorted.sort((a, b) => a.id.localeCompare(b.id));
-      } else {
-        for (let i = sorted.length - 1; i > 0; i--) {
-          const j = Math.floor(((i + 1) * (Math.random() + seedSalt * 0.0001)) % (i + 1));
-          [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
-        }
-      }
-      const chosen = sorted.slice(0, count);
-      chosen.forEach((q) => already.add(q.id));
-      return chosen;
-    };
-
-    const picked = new Set();
-    const easy = pickN('easy', 7, picked, dayUtc.length);
-    const med = pickN('medium', 2, picked, 3);
-    const mod = pickN('moderate', 1, picked, 7);
-    const selected = [...easy.slice(0, 3), ...easy.slice(3), ...med, ...mod].slice(0, 10);
+    const catPool = bank.filter((q) => q.category === normalizedCat);
+    const selected = pickByDifficulty343({
+      pool: catPool.length >= 10 ? catPool : bank,
+      excludedIds,
+      seed: `${sessionId}_${Date.now()}_${Math.random()}`,
+    });
 
     const st = _loadDemoState();
-    const gt = st.byGameToday.brain_battle || { earned: 0, sessions: 0 };
     st.continuePlaying = { gameId: 'brain_battle', level: 1, mode };
     st.sessions[sessionId] = {
       sessionId,
       gameId: 'brain_battle',
       mode,
-      category,
+      category: normalizedCat,
       startedAt: Date.now(),
-      questionStartedAt: Date.now(),
       answers: [],
       score: 0,
       correctCount: 0,
+      baseTenths: 0,
       streak: 0,
       maxStreak: 0,
-      lifelineUsed: false,
+      pendingTenths: null,
       status: 'active',
     };
     _saveDemoState(st);
@@ -123,13 +106,9 @@ export async function startQuizSession({ category = 'Mixed', mode = 'standard' }
     return {
       ok: true,
       sessionId,
-      category,
+      category: normalizedCat,
       mode,
       startedAt: st.sessions[sessionId].startedAt,
-      rewardedQuizzesToday: gt.sessions || 0,
-      dailyQuizLimit: 5,
-      lifelinesUsedToday: Number(st.adCountsToday.brain_battle?.lifeline_5050 || 0),
-      bestScore: st.progress.brain_battle?.bestScore || 0,
       questions: selected.map((q, index) => ({
         index,
         id: q.id,
@@ -143,11 +122,16 @@ export async function startQuizSession({ category = 'Mixed', mode = 'standard' }
 
   return apiRequest('/api/games/quiz/start', {
     method: 'POST',
-    body: { sessionId, category, mode },
+    body: { sessionId, category: normalizedCat, mode },
   });
 }
 
-export async function submitQuizAnswer({ sessionId, questionIndex, selectedOption }) {
+export async function submitQuizAnswer({
+  sessionId,
+  questionIndex,
+  selectedOption,
+  timedOut = false,
+}) {
   if (isBrowserMode()) {
     const st = _loadDemoState();
     const sess = st.sessions[sessionId];
@@ -156,34 +140,47 @@ export async function submitQuizAnswer({ sessionId, questionIndex, selectedOptio
 
     const existing = sess.answers.find((a) => a.index === questionIndex);
     if (existing) {
-      return { ok: true, alreadyRecorded: true, ...existing, scoreSoFar: sess.score, streak: sess.streak, maxStreak: sess.maxStreak };
+      return {
+        ok: true,
+        alreadyRecorded: true,
+        ...existing,
+        scoreSoFar: sess.score,
+        correctCount: sess.correctCount,
+        baseTenthsSoFar: sess.baseTenths,
+        streak: sess.streak,
+        maxStreak: sess.maxStreak,
+      };
     }
 
     const q = bank[questionIndex];
-    const now = Date.now();
-    const elapsedMs = Math.max(0, now - Number(sess.questionStartedAt || now));
-    const timedOut = selectedOption === null || selectedOption === undefined || elapsedMs > 16_500;
-    const correct = !timedOut && Number(selectedOption) === q.correctId;
-    const speedBonus = correct ? Math.max(0, Math.min(25, Math.round(25 * (1 - Math.min(15_000, elapsedMs) / 15_000)))) : 0;
-    const pointsEarned = correct ? 100 + speedBonus : 0;
+    const isTimedOut =
+      Boolean(timedOut) ||
+      selectedOption === null ||
+      selectedOption === undefined ||
+      Number(selectedOption) < 0 ||
+      Number(selectedOption) > 3;
+
+    const correct = !isTimedOut && Number(selectedOption) === q.correctId;
+    const tenthsEarned = correct ? DIFFICULTY_TENTHS[q.difficulty] || 2 : 0;
+    const pointsEarned = correct ? 100 : 0;
 
     sess.streak = correct ? sess.streak + 1 : 0;
     sess.maxStreak = Math.max(sess.maxStreak, sess.streak);
     sess.score += pointsEarned;
     sess.correctCount += correct ? 1 : 0;
-    sess.questionStartedAt = now + 1500;
+    sess.baseTenths += tenthsEarned;
 
     const record = {
       index: questionIndex,
       questionId: q.id,
-      selectedOption: timedOut ? null : Number(selectedOption),
+      difficulty: q.difficulty,
+      selectedOption: isTimedOut ? null : Number(selectedOption),
       correctId: q.correctId,
       explanation: q.explanation,
-      timedOut,
+      timedOut: isTimedOut,
       correct,
-      speedBonus,
+      tenthsEarned,
       pointsEarned,
-      elapsedMs,
     };
     sess.answers.push(record);
     _saveDemoState(st);
@@ -193,6 +190,7 @@ export async function submitQuizAnswer({ sessionId, questionIndex, selectedOptio
       ...record,
       scoreSoFar: sess.score,
       correctCount: sess.correctCount,
+      baseTenthsSoFar: sess.baseTenths,
       streak: sess.streak,
       maxStreak: sess.maxStreak,
     };
@@ -200,117 +198,59 @@ export async function submitQuizAnswer({ sessionId, questionIndex, selectedOptio
 
   return apiRequest('/api/games/quiz/answer', {
     method: 'POST',
-    body: { sessionId, questionIndex, selectedOption },
+    body: { sessionId, questionIndex, selectedOption, timedOut },
   });
 }
 
-export async function requestQuizLifeline({ sessionId, questionIndex }) {
-  if (isBrowserMode()) {
-    const st = _loadDemoState();
-    const sess = st.sessions[sessionId];
-    const bank = demoSessionBanks.get(sessionId);
-    if (!sess || !bank) return { ok: false, message: 'Session not found.' };
-    if (sess.mode !== 'practice') return { ok: false, message: '50:50 lifeline is for practice quizzes only.' };
-    if (sess.lifelineUsed) return { ok: false, message: 'Already used in this quiz.' };
-    const q = bank[questionIndex];
-    const wrong = [0, 1, 2, 3].filter((i) => i !== q.correctId).slice(0, 2);
-    sess.lifelineUsed = true;
-    const adCounts = st.adCountsToday.brain_battle || {};
-    adCounts.lifeline_5050 = Number(adCounts.lifeline_5050 || 0) + 1;
-    st.adCountsToday.brain_battle = adCounts;
-    _saveDemoState(st);
-    return { ok: true, questionIndex, eliminatedIndices: wrong };
-  }
+export async function finishQuizSession({ sessionId, action = 'claim' }) {
+  const safeAction = action === 'preview' || action === 'double' ? action : 'claim';
 
-  return apiRequest('/api/games/quiz/lifeline', {
-    method: 'POST',
-    body: { sessionId, questionIndex },
-  });
-}
-
-export async function finishQuizSession({ sessionId, usedLifeline = false }) {
   if (isBrowserMode()) {
     const st = _loadDemoState();
     const sess = st.sessions[sessionId];
     const bank = demoSessionBanks.get(sessionId) || [];
     if (!sess) throw new Error('Quiz session missing.');
 
+    // Idempotent return if already settled
     if (sess.status === 'completed') {
       return {
         ok: true,
         alreadySettled: true,
+        claimed: (sess.creditedTenths || 0) > 0,
+        doubled: Boolean(sess.doubled),
         sessionId,
         score: sess.score,
         stars: sess.stars,
         correctCount: sess.correctCount,
         maxStreak: sess.maxStreak,
-        credited: sess.credited || 0,
+        earnedTenths: sess.pendingTenths || 0,
+        earned: (sess.pendingTenths || 0) / 10,
+        doubledAmount: ((sess.pendingTenths || 0) * 2) / 10,
+        creditedTenths: sess.creditedTenths || 0,
+        credited: (sess.creditedTenths || 0) / 10,
         balance: sess.balanceAfter,
-        review: sess.review || [],
         progress: st.progress.brain_battle,
       };
     }
 
     const correctCount = sess.correctCount;
-    const totalScore = Math.min(1250, sess.score);
-    const stars = totalScore >= 900 ? 3 : totalScore >= 600 ? 2 : correctCount >= 4 ? 1 : 0;
-    const isPractice = sess.mode === 'practice' || usedLifeline;
-    const baseDiamonds = isPractice
-      ? 0
-      : Number((correctCount * 0.02 + (correctCount === 10 ? 0.1 : 0)).toFixed(4));
+    const totalScore = sess.score;
+    const stars = correctCount >= 9 ? 3 : correctCount >= 6 ? 2 : correctCount >= 4 ? 1 : 0;
 
-    const gameCfg = getMasterGameById('brain_battle');
-    const gt = st.byGameToday.brain_battle || { earned: 0, sessions: 0 };
-    const globalRoom = Math.max(0, DEFAULT_PLATFORM_LIMITS.globalDailyGameplayCapDiamonds - st.globalEarnedToday);
-    const gameRoom = Math.max(0, (gameCfg?.dailyCapDiamonds || 1.5) - gt.earned);
-
-    let credited = 0;
-    let capReason = '';
-    if (!isPractice && gt.sessions >= 5 && baseDiamonds > 0) {
-      capReason = 'Daily 5 rewarded quizzes reached. Game stays playable!';
-    } else if (baseDiamonds > 0) {
-      const room = Math.min(globalRoom, gameRoom);
-      if (room <= 0) {
-        capReason = "Today's Diamond limit reached. Game stays playable!";
-      } else {
-        credited = Number(Math.min(baseDiamonds, room).toFixed(4));
-        if (credited < baseDiamonds) capReason = 'Capped by daily Diamond limit.';
+    // Calculate pendingTenths once per session
+    if (sess.pendingTenths === null || sess.pendingTenths === undefined) {
+      let baseTenths = 0;
+      for (const a of sess.answers) {
+        if (a.correct) baseTenths += DIFFICULTY_TENTHS[a.difficulty] || 2;
       }
-    }
+      let pendingTenths = 0;
+      if (baseTenths > 0) {
+        const bonusPct = pickDemoBonusPercent();
+        pendingTenths = Math.min(50, Math.round((baseTenths * bonusPct) / 100));
+      }
+      sess.pendingTenths = pendingTenths;
+      sess.stars = stars;
 
-    let balance = null;
-    if (credited > 0) {
-      const creditRes = browserCreditGameReward({
-        amountDiamonds: credited,
-        source: 'game_brain_battle',
-        description: `Brain Battle (${correctCount}/10 correct)`,
-        idempotencyKey: `game_session:${sessionId}`,
-        sessionKey: sessionId,
-      });
-      balance = creditRes.balance;
-      st.globalEarnedToday = Number((st.globalEarnedToday + credited).toFixed(4));
-      gt.earned = Number((gt.earned + credited).toFixed(4));
-      gt.sessions += 1;
-      st.byGameToday.brain_battle = gt;
-    }
-
-    const review = bank.map((q, idx) => {
-      const a = sess.answers.find((x) => x.index === idx);
-      return {
-        index: idx,
-        id: q.id,
-        text: q.text,
-        options: q.options,
-        selectedOption: a?.selectedOption ?? null,
-        correctId: q.correctId,
-        explanation: q.explanation,
-        correct: Boolean(a?.correct),
-        timedOut: Boolean(a?.timedOut),
-      };
-    });
-
-    // Track last 20 quizzes anti-repeat
-    if (sess.mode !== 'daily') {
       const hist = loadDemoSeenHistory();
       hist.seq += 1;
       bank.forEach((q) => {
@@ -319,56 +259,105 @@ export async function finishQuizSession({ sessionId, usedLifeline = false }) {
       saveDemoSeenHistory(hist);
     }
 
+    const pendingTenths = Number(sess.pendingTenths || 0);
+
+    // Preview only: return earned amount without crediting balance
+    if (safeAction === 'preview') {
+      if (pendingTenths <= 0) {
+        sess.status = 'completed';
+        sess.creditedTenths = 0;
+        sess.credited = 0;
+        applyDemoMissionsAndProgress(st, {
+          gameId: 'brain_battle',
+          evalRes: { won: correctCount >= 5, score: totalScore, stars, unlockedLevel: 1 },
+          credited: 0,
+          boosted: false,
+          correctCount,
+          level: 1,
+        });
+      } else {
+        sess.status = 'awaiting_claim';
+      }
+      _saveDemoState(st);
+      return {
+        ok: true,
+        claimed: false,
+        sessionId,
+        score: totalScore,
+        stars,
+        correctCount,
+        maxStreak: sess.maxStreak,
+        earnedTenths: pendingTenths,
+        earned: pendingTenths / 10,
+        doubledAmount: (pendingTenths * 2) / 10,
+        creditedTenths: 0,
+        credited: 0,
+      };
+    }
+
+    // Claim (1x) or Double (2x total) — atomically once per session
+    const isDouble = safeAction === 'double';
+    const finalTenths = isDouble ? pendingTenths * 2 : pendingTenths;
+    const creditedDiamonds = finalTenths / 10;
+
+    let balance = null;
+    if (finalTenths > 0) {
+      const creditRes = browserCreditGameReward({
+        amountDiamonds: creditedDiamonds,
+        source: 'game_brain_battle',
+        description: isDouble
+          ? `Quiz x2 (${correctCount}/10 correct)`
+          : `Quiz (${correctCount}/10 correct)`,
+        idempotencyKey: `game_session:${sessionId}`,
+        sessionKey: sessionId,
+      });
+      balance = creditRes.balance;
+      st.globalEarnedToday = Number((st.globalEarnedToday + creditedDiamonds).toFixed(4));
+      const gt = st.byGameToday.brain_battle || { earned: 0, sessions: 0 };
+      gt.earned = Number((gt.earned + creditedDiamonds).toFixed(4));
+      gt.sessions += 1;
+      st.byGameToday.brain_battle = gt;
+    }
+
     const { isNewRecord, progress } = applyDemoMissionsAndProgress(st, {
       gameId: 'brain_battle',
       evalRes: { won: correctCount >= 5, score: totalScore, stars, unlockedLevel: 1 },
-      credited,
-      boosted: Boolean(usedLifeline),
+      credited: creditedDiamonds,
+      boosted: isDouble,
       correctCount,
       level: 1,
     });
 
     sess.status = 'completed';
-    sess.stars = stars;
-    sess.credited = credited;
+    sess.doubled = isDouble;
+    sess.creditedTenths = finalTenths;
+    sess.credited = creditedDiamonds;
     sess.balanceAfter = balance;
-    sess.review = review;
     _saveDemoState(st);
 
     return {
       ok: true,
+      claimed: true,
+      doubled: isDouble,
       sessionId,
-      mode: sess.mode,
       score: totalScore,
       stars,
       correctCount,
       maxStreak: sess.maxStreak,
-      baseReward: baseDiamonds,
-      credited,
+      earnedTenths: pendingTenths,
+      earned: pendingTenths / 10,
+      doubledAmount: (pendingTenths * 2) / 10,
+      creditedTenths: finalTenths,
+      credited: creditedDiamonds,
+      creditedUnits: finalTenths * TENTHS_SCALE,
       balance,
-      remainingGlobalDaily: Math.max(0, Number((DEFAULT_PLATFORM_LIMITS.globalDailyGameplayCapDiamonds - st.globalEarnedToday).toFixed(4))),
       isNewRecord,
-      capReason,
-      review,
       progress,
     };
   }
 
   return apiRequest('/api/games/quiz/finish', {
     method: 'POST',
-    body: { sessionId, usedLifeline },
-  });
-}
-
-export async function reportQuizQuestion({ questionId, reason }) {
-  if (isBrowserMode()) {
-    const hist = loadDemoSeenHistory();
-    hist.reports = [{ questionId, reason, createdAt: Date.now() }, ...(hist.reports || [])].slice(0, 30);
-    saveDemoSeenHistory(hist);
-    return { ok: true, isDemo: true };
-  }
-  return apiRequest('/api/games/quiz/report', {
-    method: 'POST',
-    body: { questionId, reason },
+    body: { sessionId, action: safeAction },
   });
 }
