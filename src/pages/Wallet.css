@@ -10,54 +10,94 @@
   justify-content: space-between;
 }
 
-.wallet-hero-card {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--rp-radius-hero);
-  background: linear-gradient(150deg, #16603A 0%, var(--rp-green-deep) 78%);
-  color: #FFFFFF;
-  padding: 20px;
-  box-shadow: var(--rp-shadow-hero);
+/* Part 1: Plain centered balance directly on screen background */
+.wallet-balance-plain {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.wallet-hero-wave {
-  position: absolute;
-  right: -20px;
-  bottom: -24px;
-  width: 65%;
-  height: 75%;
-  opacity: 0.2;
-  pointer-events: none;
-}
-
-.wallet-hero-top {
-  display: flex;
   align-items: center;
-  gap: 14px;
-  position: relative;
-  z-index: 1;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 8px 4px 2px;
 }
 
-.wallet-hero-amount {
-  font-size: 30px;
-  font-weight: 900;
-  line-height: 1.1;
-  color: #FFFDF5;
-  font-variant-numeric: tabular-nums;
-}
-
-.wallet-hero-inr {
+.wallet-balance-label {
   font-size: 13px;
   font-weight: 800;
-  color: var(--rp-lime);
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
+  color: var(--rp-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
-/* Weekly 7-Day Earnings Chart */
+.wallet-balance-skeleton {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.wallet-balance-value-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.wallet-balance-diamond {
+  flex-shrink: 0;
+}
+
+.wallet-balance-num {
+  font-size: clamp(30px, 9.5vw, 42px);
+  font-weight: 900;
+  line-height: 1.08;
+  color: var(--rp-green-deep);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wallet-balance-num--compact {
+  font-size: clamp(24px, 7.5vw, 34px);
+}
+
+/* Part 2: Side-by-side equal Send & Withdraw buttons */
+.wallet-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.wallet-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: var(--rp-radius-pill);
+  /* Translucent white on #FAF7EA cream blends in, so use a light tint with a clear border */
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid var(--rp-border-strong);
+  color: var(--rp-green-deep);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 160ms var(--rp-ease), border-color 160ms var(--rp-ease);
+}
+
+.wallet-send-btn:active {
+  background: rgba(15, 77, 46, 0.06);
+}
+
+.wallet-withdraw-btn {
+  min-height: 50px;
+  font-size: 15px;
+}
+
+/* Part 5: Weekly 7-Day Earnings Candle-Style Vertical Bars */
 .wallet-chart-card {
   display: flex;
   flex-direction: column;
@@ -68,15 +108,24 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.wallet-chart-empty {
+  padding: 26px 12px;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--rp-text-muted);
 }
 
 .wallet-chart-bars {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  align-items: flex-end;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
   gap: 8px;
-  height: 94px;
-  padding-top: 8px;
+  height: 132px;
+  padding-top: 2px;
 }
 
 .wallet-bar-col {
@@ -84,57 +133,100 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 5px;
   height: 100%;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
 }
 
-.wallet-bar-track {
+.wallet-bar-val {
+  min-height: 14px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--rp-green-deep);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.wallet-bar-slot {
   width: 100%;
-  max-width: 24px;
+  max-width: 28px;
   flex: 1;
-  border-radius: 999px;
-  background: rgba(15, 77, 46, 0.08);
+  background: transparent;
   display: flex;
   align-items: flex-end;
-  overflow: hidden;
+}
+
+.wallet-bar-col--selected .wallet-bar-fill {
+  box-shadow: 0 0 0 2px rgba(31, 122, 69, 0.35);
 }
 
 .wallet-bar-fill {
   width: 100%;
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--rp-lime-dark), var(--rp-green));
-  transition: height 320ms var(--rp-ease);
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: #7AC943;
 }
 
 .wallet-bar-day {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--rp-text-muted);
 }
 
-/* Transaction List */
+.wallet-bar-col--selected .wallet-bar-day {
+  color: var(--rp-green-deep);
+}
+
+@media (max-width: 359px) {
+  .wallet-chart-bars {
+    gap: 4px;
+  }
+  .wallet-bar-val {
+    font-size: 9.5px;
+  }
+  .wallet-bar-day {
+    font-size: 10px;
+  }
+}
+
+/* Part 5 (Transaction Filters): 20% shorter buttons (44px -> 35px), identical width/font/colors */
+.wallet-tx-tabs .rp-tab-btn {
+  min-height: 35px;
+  height: 35px;
+}
+
+/* Part 6: Flat Transaction List directly on screen */
 .wallet-tx-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
 .wallet-tx-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--rp-radius-card);
-  background: var(--rp-card);
-  border: 1px solid var(--rp-border);
-  box-shadow: var(--rp-shadow-sm);
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--rp-border);
+}
+
+.wallet-tx-row:last-child {
+  border-bottom: none;
 }
 
 .wallet-tx-icon {
-  width: 42px;
-  height: 42px;
-  min-width: 42px;
-  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 12px;
   background: var(--rp-green-soft);
   color: var(--rp-green-deep);
   display: flex;
@@ -164,6 +256,10 @@
 }
 
 .wallet-tx-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
   font-size: 14px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
@@ -175,5 +271,5 @@
 }
 
 .wallet-tx-amount--debit {
-  color: var(--rp-text);
+  color: var(--rp-danger);
 }

@@ -1,0 +1,181 @@
+.pe-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+
+.pe-hero {
+  background: linear-gradient(135deg, #991B1B 0%, #DC2626 70%, #F97316 100%);
+  color: #FFF7ED;
+  border-radius: 22px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pe-days-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.pe-day-btn {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1.5px solid var(--rp-border);
+  background: var(--rp-card);
+  font-weight: 900;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pe-day-btn--active {
+  border-color: #DC2626;
+  background: #FEE2E2;
+  color: #991B1B;
+}
+
+.pe-day-btn--locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pe-hud-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #FFF7ED;
+  border: 1.5px solid #FDBA74;
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.pe-orders-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.pe-ticket {
+  background: var(--rp-card);
+  border: 2px solid #FED7AA;
+  border-radius: 16px;
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pe-ticket--selected {
+  border-color: #DC2626;
+  background: #FFF1F2;
+}
+
+.pe-station {
+  background: #FFFDF5;
+  border: 1.5px solid #FED7AA;
+  border-radius: 18px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pe-pizza-board {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pe-pizza-disc {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: #E2E8F0;
+  border: 3px dashed #CBD5E1;
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease;
+}
+
+.pe-pizza-disc--dough {
+  background: #FDE68A;
+  border: 4px solid #D97706;
+}
+
+.pe-pizza-disc--sauce {
+  background: radial-gradient(circle, #EF4444 65%, #D97706 72%);
+  border: 4px solid #B45309;
+}
+
+.pe-toppings-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pe-ing-btn {
+  min-height: 40px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #FDBA74;
+  background: #FFF7ED;
+  font-size: 12px;
+  font-weight: 800;
+  color: #7C2D12;
+  cursor: pointer;
+}
+
+.pe-ing-btn--hint {
+  border-color: #16A34A;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.35);
+}
+
+.pe-oven-slot {
+  background: #1E293B;
+  color: #F8FAFC;
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pe-oven-track {
+  position: relative;
+  height: 14px;
+  border-radius: 999px;
+  background: #334155;
+  overflow: hidden;
+}
+
+.pe-oven-green {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(34, 197, 94, 0.45);
+  border-left: 2px solid #4ADE80;
+  border-right: 2px solid #4ADE80;
+}
+
+.pe-oven-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #F59E0B;
+  border-radius: 999px;
+}

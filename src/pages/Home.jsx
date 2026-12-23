@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Icon } from '@iconify/react';
-import prizeWheelIcon from '@iconify-icons/nodo/prize-wheel';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Bell, ChevronRight, CirclePlay, ListChecks, Users } from 'lucide-react';
+import { ArrowRight, Bell, ChevronRight } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { GAMES_CATALOG } from '../config/games.js';
+import { referIconImg, spinWheelIconImg, taskIconImg, videoIconImg } from '../config/assets.js';
 import { getCheckInSummary } from '../constants/checkin.js';
 import { RP_EASE, RP_SPRINGS, useShouldAnimate } from '../styles/motion.js';
 import {
@@ -13,6 +12,7 @@ import {
   DiamondArt,
   FlameArt,
 } from '../components/art/GameArt.jsx';
+import { DiamondIcon } from '../components/art/DiamondIcon.jsx';
 import { UserAvatar } from '../components/art/UserAvatar.jsx';
 import {
   AnimatedNumber,
@@ -50,7 +50,7 @@ function formatCompactParts(val) {
 
 export default function Home() {
   const nav = useNavigate();
-  const { balance, user, state, authStatus, authError, isBrowserDemo, bootstrapAuth } = useRewards();
+  const { balance, user, state, authStatus, authError, bootstrapAuth } = useRewards();
   const shouldAnimate = useShouldAnimate(state.settings?.animations !== false);
 
   const [spinOpen, setSpinOpen] = useState(false);
@@ -295,8 +295,6 @@ export default function Home() {
             <GameCard
               key={game.id}
               game={game}
-              compact
-              playsLeftText={isBrowserDemo ? `${game.demoPlaysLeft}/${game.dailyLimit} left` : undefined}
               onPlay={(g) => nav(`/game/${g.id}`)}
             />
           ))}
@@ -307,23 +305,29 @@ export default function Home() {
       <motion.section className="home-duo-grid" aria-label="Quick Actions" {...staggerProps(3)}>
         <motion.button
           type="button"
-          className="home-feature-tile"
+          className="home-feature-tile home-feature-tile--refer"
           whileTap={{ scale: 0.97 }}
           transition={RP_SPRINGS.press}
           onClick={() => nav('/referral')}
         >
-          <div className="home-feature-icon" aria-hidden="true">
-            <Users size={22} strokeWidth={2.4} />
-          </div>
-          <div>
-            <div className="home-feature-title">Refer &amp; Earn</div>
-            <div className="home-feature-sub">Invite friends for +10 Diamonds</div>
+          <img
+            src={referIconImg}
+            alt=""
+            aria-hidden="true"
+            className="home-refer-hero-img"
+            decoding="async"
+          />
+          <div className="home-refer-caption">
+            <span className="home-refer-label">Refer &amp; Earn</span>
+            <span className="home-refer-bonus tabular">
+              +10 <DiamondIcon size={14} />
+            </span>
           </div>
         </motion.button>
 
         <motion.button
           type="button"
-          className="home-feature-tile home-feature-tile--gold"
+          className="home-feature-tile home-feature-tile--spin"
           whileTap={{ scale: 0.97 }}
           transition={RP_SPRINGS.press}
           onPointerDown={() => setSpinPressed(true)}
@@ -332,23 +336,24 @@ export default function Home() {
           onPointerCancel={() => setSpinPressed(false)}
           onClick={() => setSpinOpen(true)}
         >
-          <div className="home-feature-icon" aria-hidden="true">
-            <motion.span
-              animate={{ rotate: spinPressed ? -28 : 0 }}
-              transition={RP_SPRINGS.press}
-              style={{ display: 'inline-flex' }}
-            >
-              <Icon icon={prizeWheelIcon} width={25} height={25} />
-            </motion.span>
-          </div>
-          <div>
-            <div className="home-feature-title">Free Spin</div>
-            <div className="home-feature-sub">Try your daily spin wheel</div>
+          <motion.img
+            src={spinWheelIconImg}
+            alt=""
+            aria-hidden="true"
+            className="home-refer-hero-img"
+            decoding="async"
+            animate={{ rotate: spinPressed ? -28 : 0 }}
+            transition={RP_SPRINGS.press}
+          />
+          <div className="home-refer-caption">
+            <span className="home-spin-sub tabular">
+              Earn up to 100 <DiamondIcon size={14} />
+            </span>
           </div>
         </motion.button>
       </motion.section>
 
-      {/* 7. Watch Ads & Earn Card (new) */}
+      {/* 7. Watch Ads & Earn Card */}
       <motion.button
         type="button"
         className="home-action-card"
@@ -361,8 +366,8 @@ export default function Home() {
         onClick={() => nav('/tasks', { state: { highlightAd: true } })}
         {...staggerProps(4)}
       >
-        <div className="home-feature-icon" aria-hidden="true">
-          <CirclePlay size={22} strokeWidth={2.4} />
+        <div className="home-feature-icon home-feature-icon--img" aria-hidden="true">
+          <img src={videoIconImg} alt="" className="home-action-img" decoding="async" />
         </div>
         <div className="home-action-copy">
           <div className="home-feature-title">Watch Ads &amp; Earn</div>
@@ -378,7 +383,7 @@ export default function Home() {
         </motion.span>
       </motion.button>
 
-      {/* 8. Complete Tasks & Earn Card (new) */}
+      {/* 8. Complete Tasks & Earn Card */}
       <motion.button
         type="button"
         className="home-action-card"
@@ -391,8 +396,8 @@ export default function Home() {
         onClick={() => nav('/tasks')}
         {...staggerProps(5)}
       >
-        <div className="home-feature-icon" aria-hidden="true">
-          <ListChecks size={22} strokeWidth={2.4} />
+        <div className="home-feature-icon home-feature-icon--img" aria-hidden="true">
+          <img src={taskIconImg} alt="" className="home-action-img home-action-img--cover" decoding="async" />
         </div>
         <div className="home-action-copy">
           <div className="home-feature-title">Complete Tasks &amp; Earn</div>

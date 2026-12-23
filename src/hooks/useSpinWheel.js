@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiSpinClaim } from '../services/api.js';
 import { browserClaimSpin } from '../services/browserService.js';
-import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
+import { showRewardedPopup as showMonetagRewardedPopup } from '../services/monetag.js';
 
 export const SPIN_STORAGE_KEY = 'rp_spin';
 export const FREE_SPIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -105,7 +105,6 @@ export function useSpinWheel(open) {
     }
 
     const currentNow = Date.now();
-    setNow(currentNow);
     const lastFree = spinData.lastFreeSpinAt;
     const freeReady = !lastFree || currentNow - lastFree >= FREE_SPIN_COOLDOWN_MS;
     if (!freeReady && balance < PAID_SPIN_COST) {
@@ -113,22 +112,36 @@ export function useSpinWheel(open) {
       return;
     }
 
-    isSpinningRef.current = true;
-    setSpinResult(null);
-
+    // Call Rewarded Popup ('pop') directly in the synchronous user tap before any await
+    let popupPromise = null;
     if (freeReady) {
+      isSpinningRef.current = true;
+      setSpinResult(null);
       setIsAdLoading(true);
       try {
-        await showMonetagRewardedAd();
+        popupPromise = showMonetagRewardedPopup();
       } catch (err) {
         isSpinningRef.current = false;
         setIsAdLoading(false);
-        setErrorMsg(err?.message || 'Ad could not be completed. Tap Free Spin to retry.');
+        setErrorMsg(err?.message || 'Ad is not available right now. Please try again.');
         return;
       }
-      setIsAdLoading(false);
+
+      try {
+        await popupPromise;
+      } catch (err) {
+        isSpinningRef.current = false;
+        setErrorMsg(err?.message || 'Ad could not be completed. Tap Free Spin to retry.');
+        return;
+      } finally {
+        setIsAdLoading(false);
+      }
+    } else {
+      isSpinningRef.current = true;
+      setSpinResult(null);
     }
 
+    setNow(currentNow);
     setIsSpinning(true);
     setActiveSpinType(freeReady ? 'free' : 'paid');
 

@@ -205,6 +205,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+  align-items: stretch;
 }
 
 /* Refer & Spin Cards */
@@ -212,6 +213,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+  align-items: stretch;
 }
 
 .home-feature-tile {
@@ -220,7 +222,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  min-height: 118px;
+  min-height: 124px;
   padding: 14px;
   border-radius: var(--rp-radius-card);
   background: var(--rp-card);
@@ -229,9 +231,63 @@
   text-align: left;
 }
 
+.home-feature-tile--refer {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.home-refer-hero-img {
+  width: 62px;
+  height: 62px;
+  object-fit: contain;
+  display: block;
+}
+
+.home-refer-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.home-refer-label {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--rp-text-muted);
+}
+
+.home-refer-bonus {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--rp-green-deep);
+}
+
 .home-feature-tile--gold {
   background: linear-gradient(145deg, #FFF7DC 0%, #FFEBB5 100%);
   border-color: var(--rp-gold-border);
+}
+
+.home-feature-tile--spin {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.home-spin-sub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #8A5300;
 }
 
 .home-feature-icon {
@@ -244,6 +300,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.home-feature-icon--img {
+  background: transparent;
+}
+
+.home-action-img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  display: block;
+}
+
+.home-action-img--cover {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 12px;
 }
 
 .home-feature-tile--gold .home-feature-icon {

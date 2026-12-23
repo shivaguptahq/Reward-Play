@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import diamondImg from '../images/diamond-logo-2-Photoroom.png';
+import { Loader2 } from 'lucide-react';
+import { diamondIconImg as diamondImg } from '../config/assets.js';
 import {
   PAID_SPIN_COST,
   SPIN_SEGMENTS,
@@ -174,7 +175,14 @@ export default function SpinWheelModal({ open, onClose }) {
           onClick={triggerSpin}
         >
           {showFreeUi ? (
-            isAdLoading ? 'Loading Ad...' : 'Free Spin'
+            isAdLoading ? (
+              <>
+                <Loader2 size={18} className="rp-spin" />
+                <span>Loading Ad...</span>
+              </>
+            ) : (
+              'Free Spin'
+            )
           ) : (
             <>
               <span>Spin again for</span>

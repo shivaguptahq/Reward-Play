@@ -1,120 +1,81 @@
 .wd-page {
   display: flex;
   flex-direction: column;
-  gap: var(--rp-space-4);
+  gap: 20px;
+  padding-bottom: 24px;
 }
 
 .wd-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
 }
 
-.wd-landscape {
-  position: relative;
-  border-radius: var(--rp-radius-hero);
-  background: linear-gradient(180deg, #EAF3CC 0%, #D9EBAE 100%);
-  padding: 20px 16px 18px;
+.wd-header-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--rp-text);
+  text-align: center;
+}
+
+.wd-step-body {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-  overflow: hidden;
-  border: 1px solid var(--rp-border);
-  box-shadow: var(--rp-shadow-card);
+  gap: 18px;
 }
 
-.wd-landscape-hills {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: 70px;
-  pointer-events: none;
-}
-
-.wd-balance-big {
-  position: relative;
-  z-index: 1;
-  font-size: 26px;
-  font-weight: 900;
-  color: var(--rp-green-deep);
-  font-variant-numeric: tabular-nums;
-}
-
-.wd-rupee-sub {
-  position: relative;
-  z-index: 1;
-  font-size: 14px;
-  font-weight: 800;
-  color: var(--rp-green);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Radio Method Cards */
+/* Step 1: Payment Methods directly on screen */
 .wd-methods {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.wd-method-card {
+.wd-method-row {
   width: 100%;
-  min-height: 62px;
+  min-height: 64px;
   padding: 12px 14px;
   border-radius: var(--rp-radius-card);
-  background: var(--rp-card);
+  background: rgba(255, 255, 255, 0.72);
   border: 1.5px solid var(--rp-border);
   display: flex;
   align-items: center;
   gap: 12px;
   text-align: left;
-  box-shadow: var(--rp-shadow-sm);
-  transition: border-color 160ms var(--rp-ease), transform 140ms var(--rp-ease), background-color 160ms ease;
+  cursor: pointer;
+  transition: border-color 160ms var(--rp-ease), background-color 160ms ease, transform 140ms var(--rp-ease);
 }
 
-.wd-method-card:active:not(:disabled) {
+.wd-method-row:active {
   transform: scale(0.985);
 }
 
-.wd-method-card--selected {
+.wd-method-row--selected {
   border-color: var(--rp-green);
-  background: #F6FBE8;
-}
-
-.wd-method-card--disabled {
-  opacity: 0.72;
+  background: rgba(233, 242, 201, 0.45);
 }
 
 .wd-method-logo {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  object-fit: cover;
-  background: var(--rp-green-soft);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--rp-border);
+  padding: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.wd-method-meta {
-  flex: 1;
-  min-width: 0;
-}
-
 .wd-method-title {
+  flex: 1;
   font-size: 15px;
   font-weight: 900;
   color: var(--rp-text);
-}
-
-.wd-method-sub {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--rp-text-muted);
 }
 
 .wd-radio {
@@ -126,19 +87,34 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  color: #ffffff;
 }
 
 .wd-radio--checked {
   background: var(--rp-green);
   border-color: var(--rp-green);
-  color: #FFFFFF;
 }
 
-/* Form Inputs */
+/* Step 2: Top Balance & Amount Field */
+.wd-top-balance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.wd-top-balance-val {
+  font-size: clamp(26px, 8vw, 34px);
+  font-weight: 900;
+  color: var(--rp-green-deep);
+  line-height: 1.1;
+}
+
 .wd-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .wd-label {
@@ -147,67 +123,170 @@
   color: var(--rp-text);
 }
 
-.wd-input-row {
+.wd-input-box {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 4px 10px 4px 14px;
-  border-radius: 14px;
-  background: var(--rp-card);
+  min-height: 50px;
+  padding: 4px 14px;
+  border-radius: var(--rp-radius-sm);
   border: 1.5px solid var(--rp-border-strong);
+  background: #ffffff;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.wd-input {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
-  border-radius: 14px;
-  background: var(--rp-card);
-  border: 1.5px solid var(--rp-border-strong);
-  font-size: 14px;
-  font-weight: 700;
-  outline: none;
-}
-
-.wd-input-row .wd-input {
-  border: none;
-  padding: 0;
-  min-height: 40px;
-  background: transparent;
-}
-
-.wd-input:focus,
-.wd-input-row:focus-within {
+.wd-input-box:focus-within {
   border-color: var(--rp-green);
+  box-shadow: 0 0 0 3px rgba(31, 122, 69, 0.12);
+}
+
+.wd-input-box--error {
+  border-color: var(--rp-danger);
+}
+
+.wd-input-inner {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--rp-text);
+  font-size: 16px;
+  font-weight: 800;
+  outline: none;
+  padding: 8px 0;
+}
+
+.wd-max-text-btn {
+  background: transparent;
+  border: none;
+  padding: 6px 2px;
+  color: var(--rp-green-deep);
+  font-size: 13px;
+  font-weight: 900;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.wd-max-text-btn:active {
+  opacity: 0.7;
+}
+
+.wd-live-rupee {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--rp-green);
+}
+
+.wd-min-rule {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--rp-text-muted);
 }
 
 .wd-error-text {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 800;
   color: var(--rp-danger);
 }
 
-.wd-status-badge {
-  padding: 4px 10px;
-  border-radius: var(--rp-radius-pill);
-  font-size: 12px;
+/* Step 3: Payment Details */
+.wd-input-plain {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--rp-radius-sm);
+  border: 1.5px solid var(--rp-border-strong);
+  background: #ffffff;
+  color: var(--rp-text);
+  font-size: 15px;
   font-weight: 800;
-  text-transform: capitalize;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.wd-status--pending {
-  background: var(--rp-gold-soft);
-  color: #8A5300;
+.wd-input-plain:focus {
+  border-color: var(--rp-green);
+  box-shadow: 0 0 0 3px rgba(31, 122, 69, 0.12);
 }
 
-.wd-status--approved,
-.wd-status--paid {
-  background: var(--rp-green-soft);
+.wd-input-plain--error {
+  border-color: var(--rp-danger);
+}
+
+.wd-bank-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Step 4: Flat Review List directly on screen */
+.wd-review-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.wd-review-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 2px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--rp-border);
+}
+
+.wd-review-row:last-child {
+  border-bottom: none;
+}
+
+.wd-review-dest {
+  text-align: right;
+  word-break: break-word;
+}
+
+.wd-review-amt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--rp-green-deep);
 }
 
-.wd-status--rejected {
-  background: var(--rp-danger-soft);
-  color: var(--rp-danger);
+.wd-review-inr {
+  font-size: 16px;
+  color: var(--rp-green);
+}
+
+/* Success Screen */
+.wd-success-body {
+  align-items: center;
+  text-align: center;
+  padding-top: 12px;
+}
+
+.wd-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--rp-gold-soft);
+  border: 1px solid var(--rp-gold-border);
+  color: #8A5300;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.wd-success-amt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 28px;
+  font-weight: 900;
+  color: var(--rp-green-deep);
+}
+
+.wd-success-payout {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--rp-green);
 }

@@ -6,6 +6,7 @@ import {
   BarChart3,
   Check,
   CreditCard,
+  HelpCircle,
   LayoutDashboard,
   RefreshCw,
   Search,
@@ -13,6 +14,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import AdminQuizPanel from './AdminQuizPanel.jsx';
 import { useRewards } from '../context/RewardContext.jsx';
 import {
   apiAdminAdjustBalance,
@@ -30,6 +32,7 @@ const TABS = [
   { id: 'users', label: 'Users', icon: Users },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'withdrawals', label: 'Withdrawals', icon: CreditCard },
+  { id: 'quiz', label: 'Quiz Bank', icon: HelpCircle },
 ];
 
 function formatDateTime(value) {
@@ -632,9 +635,16 @@ export default function AdminDashboard() {
                       <div className="admin-row-title">
                         {w.firstName || w.telegramId} ({w.method.toUpperCase()})
                       </div>
-                      <div className="admin-row-sub">
-                        UID: {w.uniqueId} · Dest: {w.destination || 'Play Store Redeem'}
-                      </div>
+                      {w.bankDetails ? (
+                        <div className="admin-row-sub">
+                          UID: {w.uniqueId} · Holder: {w.bankDetails.holderName} · A/C:{' '}
+                          {w.bankDetails.accountNumber} · IFSC: {w.bankDetails.ifsc}
+                        </div>
+                      ) : (
+                        <div className="admin-row-sub">
+                          UID: {w.uniqueId} · Dest: {w.destination || 'Play Store Redeem'}
+                        </div>
+                      )}
                       <div className="admin-row-sub">{formatDateTime(w.createdAt)}</div>
                     </div>
                     <div className="admin-row-right">
@@ -682,6 +692,8 @@ export default function AdminDashboard() {
           </div>
         </section>
       )}
+
+      {tab === 'quiz' && <AdminQuizPanel />}
 
       {rejectModalTarget && (
         <div

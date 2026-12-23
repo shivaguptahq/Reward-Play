@@ -1,10 +1,11 @@
-import { Check, Lock } from 'lucide-react';
+import { Check, Loader2, Lock } from 'lucide-react';
 import { DiamondArt } from '../art/GameArt.jsx';
 import './ui.css';
 
 export function TaskRow({
   icon,
   title,
+  subtitle = '',
   rewardText,
   rewardIcon,
   hideDiamond = false,
@@ -13,6 +14,7 @@ export function TaskRow({
   actionLabel,
   onAction,
   disabled = false,
+  loading = false,
   gold = false,
   progressCurrent = null,
   progressTarget = null,
@@ -42,6 +44,11 @@ export function TaskRow({
       </div>
       <div className="rp-task-content">
         <div className="rp-task-title">{title}</div>
+        {subtitle && (
+          <div className="rp-caption" style={{ marginTop: 2 }}>
+            {subtitle}
+          </div>
+        )}
         <div className="rp-task-meta">
           <span className="row" style={{ gap: 4 }}>
             {!hideDiamond && (rewardIcon || <DiamondArt size={14} />)}
@@ -66,11 +73,13 @@ export function TaskRow({
       <button
         type="button"
         className={`rp-task-action rp-task-action--${status}`}
-        disabled={disabled || status === 'claimed' || status === 'locked'}
+        disabled={Boolean(disabled || loading || status === 'claimed' || status === 'locked')}
+        aria-busy={loading || undefined}
         onClick={onAction}
       >
-        {status === 'claimed' && <Check size={15} strokeWidth={3} />}
-        {status === 'locked' && <Lock size={14} strokeWidth={2.5} />}
+        {loading && <Loader2 size={15} className="rp-spin" />}
+        {!loading && status === 'claimed' && <Check size={15} strokeWidth={3} />}
+        {!loading && status === 'locked' && <Lock size={14} strokeWidth={2.5} />}
         <span>{resolvedLabel}</span>
       </button>
     </div>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Clock, Flame, Gamepad2, Play, RotateCcw, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, Clock, Flame, Gamepad2, Trophy, Users } from 'lucide-react';
+import { videoIconImg } from '../config/assets.js';
 import { useRewards } from '../context/RewardContext.jsx';
 import { useTasks } from '../hooks/useTasks.js';
 import { useTelegramBackButton } from '../hooks/useTelegramBackButton.js';
@@ -44,11 +45,13 @@ export default function Tasks() {
   const {
     sortedTasks,
     chest,
+    isWatchingAd,
     adError,
     adSuccess,
     bonusBusy,
     bonusError,
     bonusSuccess,
+    watchAdTask,
     startSnakeSession,
     recordSnakeDiamond,
     claimSnakeSession,
@@ -59,7 +62,6 @@ export default function Tasks() {
   const [tab, setTab] = useState('daily');
   const [snakeOpen, setSnakeOpen] = useState(false);
   const [demoWeeklyClaimed, setDemoWeeklyClaimed] = useState(false);
-  const [demoAdRetryDone, setDemoAdRetryDone] = useState(false);
   const [countdown, setCountdown] = useState(() => getIstResetCountdown('daily'));
   const [highlightAd, setHighlightAd] = useState(() => Boolean(location.state?.highlightAd));
   const adRowRef = useRef(null);
@@ -149,45 +151,48 @@ export default function Tasks() {
             />
           )}
 
-          {adItem && (
-            <motion.div
-              ref={adRowRef}
-              className={highlightAd ? 'tasks-row-highlight' : ''}
-              animate={highlightAd ? { scale: [1, 1.02, 1] } : { scale: 1 }}
-              transition={{ duration: 0.45 }}
-            >
-              <TaskRow
-                icon={<Play size={22} />}
-                title={
-                  isBrowserDemo
-                    ? demoAdRetryDone
-                      ? 'Watch 1 Ad (Retry Ready)'
-                      : 'Watch 1 Ad for Game Retry'
-                    : 'Watch 1 Ad for Game Retry'
-                }
-                rewardText="+1 Game Retry"
-                rewardIcon={<RotateCcw size={14} color="var(--rp-green)" />}
-                status={
-                  !isBrowserDemo
-                    ? 'locked'
-                    : demoAdRetryDone
-                    ? 'claimed'
-                    : 'go'
-                }
-                actionLabel={
-                  !isBrowserDemo
-                    ? 'Unavailable'
-                    : demoAdRetryDone
-                    ? 'Claimed'
-                    : 'Go'
-                }
-                disabled={!isBrowserDemo}
-                onAction={() => {
-                  if (isBrowserDemo) setDemoAdRetryDone(true);
-                }}
-              />
-            </motion.div>
-          )}
+          {adItem && (() => {
+            const watchedCount = adItem.vm.watched || 0;
+            const maxAds = adItem.task.maxPerDay;
+            const limitReached = watchedCount >= maxAds;
+            return (
+              <motion.div
+                ref={adRowRef}
+                className={highlightAd ? 'tasks-row-highlight' : ''}
+                animate={highlightAd ? { scale: [1, 1.02, 1] } : { scale: 1 }}
+                transition={{ duration: 0.45 }}
+              >
+                <TaskRow
+                  icon={
+                    <img
+                      src={videoIconImg}
+                      alt=""
+                      aria-hidden="true"
+                      style={{ width: 30, height: 30, objectFit: 'contain', display: 'block' }}
+                    />
+                  }
+                  title={adItem.task.title}
+                  subtitle={
+                    limitReached
+                      ? 'Daily limit reached. Come back tomorrow.'
+                      : `${watchedCount} / ${maxAds} watched today`
+                  }
+                  rewardText={`+${adItem.task.rewardPerAd}`}
+                  status={limitReached ? 'claimed' : 'go'}
+                  actionLabel={
+                    isWatchingAd
+                      ? 'Loading...'
+                      : limitReached
+                      ? 'Limit'
+                      : 'Go'
+                  }
+                  loading={isWatchingAd}
+                  disabled={isWatchingAd || limitReached}
+                  onAction={() => watchAdTask(adItem.task)}
+                />
+              </motion.div>
+            );
+          })()}
 
           <TaskRow
             icon={<Flame size={22} />}
@@ -301,12 +306,11 @@ export default function Tasks() {
       <SnakeGameModal
         open={snakeOpen}
         onClose={() => setSnakeOpen(false)}
-        nextReward={snakeItem ? snakeItem.vm.nextReward : 0.1}
-        eatenCount={snakeItem ? snakeItem.vm.eaten : 0}
+        snakeTask={snakeItem?.task}
         onStartSession={startSnakeSession}
         onEatDiamond={recordSnakeDiamond}
         onClaimSession={claimSnakeSession}
-        onCompleteSession={completeSnakeSession}
+        onSessionComplete={completeSnakeSession}
       />
     </div>
   );

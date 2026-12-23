@@ -155,10 +155,22 @@ export const apiSnakeClaim = (sessionId, mode) =>
 
 // Withdrawals endpoints
 export const apiWithdrawalsList = () => apiRequest('/api/withdrawals', { dedupe: true });
-export const apiWithdrawalCreate = ({ method, destination, diamonds, idempotencyKey }) =>
+export const apiWithdrawalCreate = ({
+  method,
+  destination,
+  bankDetails,
+  diamonds,
+  idempotencyKey,
+}) =>
   apiRequest('/api/withdrawals/create', {
     method: 'POST',
-    body: { method, destination, diamonds, idempotencyKey },
+    body: {
+      method,
+      destination,
+      ...(bankDetails ? { bankDetails } : {}),
+      diamonds,
+      idempotencyKey,
+    },
   });
 
 // Wallet-to-Wallet transfer endpoints

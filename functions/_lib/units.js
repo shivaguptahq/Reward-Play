@@ -52,11 +52,44 @@ export const RUPEES_PER_UNIT = 100;
 export const MIN_WITHDRAW = 1000;
 export const MAX_WITHDRAW = 100000;
 
+export function computeWithdrawalRupees(diamonds) {
+  const safe = Number(diamonds);
+  if (!Number.isFinite(safe) || safe <= 0) return 0;
+  return Math.floor((safe * RUPEES_PER_UNIT * 100) / DIAMONDS_PER_UNIT) / 100;
+}
+
 // Wallet-to-wallet transfer rules
 export const MIN_TRANSFER_DIAMONDS = 1;
 export const MIN_TRANSFER_UNITS = toUnits(MIN_TRANSFER_DIAMONDS);
 export const MAX_TRANSFER_DIAMONDS = 1_000_000;
 export const MAX_TRANSFER_UNITS = toUnits(MAX_TRANSFER_DIAMONDS);
+
+/**
+ * Strictly parses a whole-number diamond amount into exact integer micro-diamonds.
+ */
+export function parseWholeDiamondUnits(rawValue) {
+  if (typeof rawValue === 'number') {
+    if (!Number.isSafeInteger(rawValue) || rawValue <= 0) return null;
+    rawValue = String(rawValue);
+  }
+  if (typeof rawValue !== 'string') return null;
+
+  const trimmed = rawValue.trim();
+  if (!/^\d{1,10}$/.test(trimmed)) {
+    return null;
+  }
+
+  const whole = Number(trimmed);
+  if (!Number.isSafeInteger(whole) || whole <= 0) {
+    return null;
+  }
+
+  const units = whole * UNIT_SCALE;
+  if (!Number.isSafeInteger(units) || units <= 0) {
+    return null;
+  }
+  return units;
+}
 
 // Referral reward rules
 export const REFERRAL_REWARD_DIAMONDS = 10;
@@ -108,7 +141,7 @@ export const MAX_SNAKE_SESSION_EATEN = 500;
 export const TASKS_META = {
   link_1: { url: 'https://example.com/1', waitSeconds: 30, reward: 5, enabled: false },
   link_2: { url: 'https://example.com/2', waitSeconds: 30, reward: 5, enabled: false },
-  watch_ads: { maxPerDay: 1, rewardPerAd: 0.5, minDurationMs: 1500 },
+  watch_ads: { maxPerDay: 5, rewardPerAd: 1, minDurationMs: 1500 },
   play_snake: { chestTargetEligible: true },
   bonus: { requiredTasks: 2, reward: 10 },
 };

@@ -3,7 +3,8 @@ import { authenticateRequest, serializeUser } from '../../_lib/telegramAuth.js';
 import { serializeTransaction } from '../../_lib/ledger.js';
 import { checkRateLimit, getClientIp, rateLimitErrorResponse } from '../../_lib/rateLimit.js';
 import { applyAndQualifyReferral } from '../../_lib/referral.js';
-import { CHECKIN_REWARDS, FREE_SPIN_COOLDOWN_MS, fromUnits } from '../../_lib/units.js';
+import { CHECKIN_REWARDS, FREE_SPIN_COOLDOWN_MS } from '../../_lib/units.js';
+import { serializeWithdrawalForUser } from '../../_lib/withdrawals.js';
 
 export async function onRequestPost(context) {
   let body = {};
@@ -96,17 +97,7 @@ export async function onRequestPost(context) {
       cooldownMs: FREE_SPIN_COOLDOWN_MS,
     },
     transactions: (Array.isArray(txRows?.results) ? txRows.results : []).map(serializeTransaction),
-    withdrawals: (Array.isArray(wdRows?.results) ? wdRows.results : []).map((w) => ({
-      id: w.id,
-      method: w.method,
-      destination: w.destination,
-      diamonds: Number(w.diamonds),
-      amount: fromUnits(w.amount_units),
-      rupees: Number(w.rupees),
-      status: w.status,
-      createdAt: w.created_at,
-      reviewedAt: w.reviewed_at || null,
-    })),
+    withdrawals: (Array.isArray(wdRows?.results) ? wdRows.results : []).map(serializeWithdrawalForUser),
     serverTime: Date.now(),
   });
 }

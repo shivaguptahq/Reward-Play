@@ -6,7 +6,7 @@ import {
   CHECKIN_REWARDS,
   getCheckInSummary,
 } from '../constants/checkin.js';
-import diamondImg from '../images/diamond-logo-2-Photoroom.png';
+import { diamondIconImg as diamondImg } from '../config/assets.js';
 import './DailyCheckInModal.css';
 
 function formatLocalDateDots(date) {

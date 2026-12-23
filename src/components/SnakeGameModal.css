@@ -284,34 +284,53 @@
 
 .snake-claim-stack {
   width: 100%;
-  max-width: 240px;
+  max-width: 250px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: 10px;
 }
 
-.snake-claim-hint {
-  font-size: 12px;
-  font-weight: 700;
-  color: rgba(255, 253, 245, 0.82);
-  text-align: center;
-}
-
-.snake-claim-x2-btn,
-.snake-claim-normal-btn {
+.snake-x2-btn {
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 46px;
+  padding: 10px 16px;
   border-radius: 9999px;
-  font-size: 13.5px;
+  background: var(--rp-lime);
+  color: var(--rp-green-deep);
+  font-size: 16px;
   font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
 }
 
-.snake-claim-normal-btn {
+.snake-x2-btn:hover:not(:disabled) {
+  background: #c7f073;
+}
+
+.snake-x2-diamond {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.snake-continue-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 9999px;
   background: rgba(255, 253, 245, 0.16);
   color: #ffffff;
   border: 1px solid rgba(255, 253, 245, 0.3);
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .snake-claim-error {

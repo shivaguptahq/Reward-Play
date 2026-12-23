@@ -1100,11 +1100,11 @@ export function browserTransferDiamonds(
   }
 
   const rawAmt = typeof amount === 'number' ? String(amount) : String(amount || '').trim();
-  if (!/^\d+(?:\.\d{1,6})?$/.test(rawAmt)) {
+  if (!/^\d{1,10}$/.test(rawAmt)) {
     return {
       ok: false,
       error: 'INVALID_AMOUNT',
-      message: 'Enter a valid positive transfer amount.',
+      message: 'Enter a valid whole number of diamonds.',
     };
   }
   const amountUnits = toBrowserUnits(Number(rawAmt));
@@ -1228,5 +1228,54 @@ export function browserApplyReferralCode(rawCode, now = Date.now()) {
     rewardGrantedToInviter: 0, // Strictly local demo state — never awards real balances or DB rows
     hasReferrer: true,
     userReferralCode: next.referral.referralCode,
+  };
+}
+
+export function browserCreditGameReward({
+  amountDiamonds,
+  source = 'game_reward',
+  description = 'Game reward',
+  idempotencyKey = '',
+  sessionKey = null,
+}) {
+  const now = Date.now();
+  const data = loadBrowserState(now);
+  if (idempotencyKey && hasProcessedKey(data, idempotencyKey)) {
+    return {
+      ok: true,
+      alreadyProcessed: true,
+      balance: fromBrowserUnits(data.balanceUnits),
+      balanceUnits: data.balanceUnits,
+    };
+  }
+  const amountUnits = toBrowserUnits(amountDiamonds);
+  if (amountUnits <= 0) {
+    return {
+      ok: true,
+      credited: 0,
+      balance: fromBrowserUnits(data.balanceUnits),
+      balanceUnits: data.balanceUnits,
+    };
+  }
+  let next = creditLocalUnits(data, {
+    amountUnits,
+    source,
+    desc: description,
+    sessionKey,
+    now,
+  });
+  if (idempotencyKey) {
+    next = {
+      ...next,
+      processedKeys: recordProcessedKey(next, idempotencyKey),
+    };
+  }
+  const saved = saveBrowserState(next);
+  return {
+    ok: true,
+    credited: fromBrowserUnits(amountUnits),
+    creditedUnits: amountUnits,
+    balance: fromBrowserUnits(saved.balanceUnits),
+    balanceUnits: saved.balanceUnits,
   };
 }

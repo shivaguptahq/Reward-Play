@@ -1,26 +1,50 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Calendar, Trophy } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
+import { MASTER_GAMES_CATALOG } from '../config/masterGames.js';
+import { fetchGameLeaderboard } from '../services/gamePlatformClient.js';
 import { RP_EASE } from '../styles/motion.js';
 import { CrownArt, LeaderboardAvatar } from '../components/art/GameArt.jsx';
-import { EmptyState } from '../components/ui/index.js';
+import { EmptyState, Skeleton } from '../components/ui/index.js';
 import './Leaderboard.css';
 
-const DEMO_PLAYERS = [
-  { id: 'd1', name: 'AaravK', score: 9420, seed: 1 },
-  { id: 'd2', name: 'MeeraPlay', score: 8150, seed: 2 },
-  { id: 'd3', name: 'RohanDev', score: 7640, seed: 3 },
-  { id: 'd4', name: 'KavyaS', score: 6210, seed: 4 },
-  { id: 'd5', name: 'Vivaan99', score: 5490, seed: 5 },
-  { id: 'd6', name: 'ZoyaM', score: 4880, seed: 0 },
+const FILTER_OPTIONS = [
+  { id: 'all', label: 'Global' },
+  ...MASTER_GAMES_CATALOG.map((g) => ({ id: g.id, label: g.title })),
 ];
 
 export default function Leaderboard() {
   const { user, isBrowserDemo } = useRewards();
-  const [demoPreviewCount, setDemoPreviewCount] = useState(6);
+  const [selectedGame, setSelectedGame] = useState('all');
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const players = isBrowserDemo ? DEMO_PLAYERS.slice(0, demoPreviewCount) : [];
+  const loadRankings = useCallback(async (gameFilter) => {
+    setLoading(true);
+    try {
+      const res = await fetchGameLeaderboard(gameFilter);
+      setEntries(Array.isArray(res?.entries) ? res.entries : []);
+    } catch {
+      setEntries([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRankings(selectedGame);
+  }, [loadRankings, selectedGame]);
+
+  const players = entries.map((e, idx) => ({
+    id: `${e.rank}_${idx}`,
+    rank: e.rank || idx + 1,
+    name: e.name || 'Player',
+    score: Number(e.score || 0),
+    isSelf: Boolean(e.isSelf),
+    seed: idx % 6,
+  }));
+
   const first = players[0] || null;
   const second = players[1] || null;
   const third = players[2] || null;
@@ -42,16 +66,18 @@ export default function Leaderboard() {
         ]
       : [];
 
+  const selfEntry = players.find((p) => p.isSelf);
+
   return (
     <div className="lb-page page-enter">
-      {/* Dark Green Header + Podium */}
+      {/* Dark Green Header + Game Filter + Podium */}
       <section className="lb-hero" aria-label="Weekly Leaderboard">
         <div className="lb-topbar">
           <div className="lb-title-group">
             <CrownArt size={30} />
             <div>
               <h1 className="lb-title">Leaderboard</h1>
-              <div className="lb-sub">Ranked by weekly score • No prizes</div>
+              <div className="lb-sub">Verified non-boosted scores • Real players only</div>
             </div>
           </div>
 
@@ -61,28 +87,27 @@ export default function Leaderboard() {
           </span>
         </div>
 
-        {isBrowserDemo && (
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {[6, 2, 1, 0].map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                className="lb-week-pill"
-                style={{
-                  minHeight: 34,
-                  background:
-                    demoPreviewCount === cnt
-                      ? 'var(--rp-lime)'
-                      : 'rgba(255,253,245,0.12)',
-                  color: demoPreviewCount === cnt ? 'var(--rp-green-deep)' : '#FFFDF5',
-                }}
-                onClick={() => setDemoPreviewCount(cnt)}
-              >
-                {cnt === 0 ? 'Empty' : `${cnt} Players`}
-              </button>
-            ))}
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+          {FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className="lb-week-pill"
+              style={{
+                minHeight: 34,
+                flexShrink: 0,
+                background:
+                  selectedGame === opt.id
+                    ? 'var(--rp-lime)'
+                    : 'rgba(255,253,245,0.12)',
+                color: selectedGame === opt.id ? 'var(--rp-green-deep)' : '#FFFDF5',
+              }}
+              onClick={() => setSelectedGame(opt.id)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
 
         {podiumSlots.length > 0 && (
           <div className={`lb-podium lb-podium--count-${Math.min(3, players.length)}`}>
@@ -115,29 +140,34 @@ export default function Leaderboard() {
           <h2 className="rp-heading" style={{ fontSize: 16 }}>
             Standings
           </h2>
-          <span className="rp-caption">Resets Mon 00:00 IST</span>
+          <span className="rp-caption">Excludes ad-boosted rounds</span>
         </div>
 
-        {players.length === 0 ? (
+        {loading ? (
+          <div className="col" style={{ gap: 8 }}>
+            <Skeleton height={52} />
+            <Skeleton height={52} />
+          </div>
+        ) : players.length === 0 ? (
           <EmptyState
             icon={<Trophy size={42} color="var(--rp-green)" />}
-            title={isBrowserDemo ? 'No Ranked Players' : 'Weekly Leaderboard Starts Soon'}
+            title="No Verified Scores Yet"
             message={
               isBrowserDemo
-                ? 'Switch player preview above or play a game once live tracking activates.'
-                : 'Real player scores will appear here once server-validated games launch in Phase 4–5.'
+                ? 'Play a round of any game without ad boosts to record your Demo Player score here.'
+                : 'Complete a verified round without ad boosts to claim your spot on this week’s board!'
             }
           />
         ) : rest.length === 0 ? (
           <EmptyState
             icon={<Trophy size={38} color="var(--rp-green)" />}
-            title="Top Podium Filled"
-            message="More players will list here from Rank 4 onwards as weekly rounds are played."
+            title="Top Podium Recorded"
+            message="More players will list here from Rank 4 onwards as verified rounds are played."
           />
         ) : (
-          rest.map((player, idx) => (
+          rest.map((player) => (
             <div key={player.id} className="lb-rank-row">
-              <span className="lb-rank-num">{idx + 4}</span>
+              <span className="lb-rank-num">{player.rank}</span>
               <LeaderboardAvatar seed={player.seed} size={38} />
               <span className="lb-rank-name">{player.name}</span>
               <span className="lb-rank-score">{player.score.toLocaleString()}</span>
@@ -150,7 +180,7 @@ export default function Leaderboard() {
       <div className="lb-my-rank-dock">
         <div className="lb-my-rank-pill">
           <span className="rp-caption" style={{ color: 'var(--rp-lime)', minWidth: 32 }}>
-            {isBrowserDemo && players.length > 0 ? `#${players.length + 1}` : 'You'}
+            {selfEntry ? `#${selfEntry.rank}` : 'You'}
           </span>
           <LeaderboardAvatar
             seed={user?.uniqueId ? Number(String(user.uniqueId).slice(-2)) : 0}
@@ -160,7 +190,7 @@ export default function Leaderboard() {
             {user?.firstName || 'You'}
           </span>
           <span className="rp-caption tabular" style={{ color: 'var(--rp-lime)' }}>
-            {isBrowserDemo && players.length > 0 ? '3,410 pts' : '0 pts'}
+            {selfEntry ? `${selfEntry.score.toLocaleString()} pts` : '0 pts'}
           </span>
         </div>
       </div>

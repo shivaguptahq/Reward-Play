@@ -1,0 +1,310 @@
+/* Shared Game Platform & Lobby Styles */
+
+.mg-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mg-header-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mg-daily-cap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--rp-green-soft);
+  color: var(--rp-green-deep);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.mg-missions-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.mg-missions-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mg-mission-chip {
+  flex: 0 0 218px;
+  background: var(--rp-card);
+  border: 1.5px solid var(--rp-border);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--rp-shadow-sm);
+}
+
+.mg-mission-chip--ready {
+  border-color: var(--rp-green);
+  background: #F4FBE8;
+}
+
+.mg-continue-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #0F4D2E 0%, #1F7A45 100%);
+  color: #FFFDF5;
+  box-shadow: var(--rp-shadow-md);
+}
+
+.mg-game-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mg-game-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--rp-card);
+  border: 1.5px solid var(--rp-border);
+  box-shadow: var(--rp-shadow-sm);
+  text-align: left;
+  width: 100%;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mg-game-card:active {
+  transform: scale(0.985);
+}
+
+.mg-game-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mg-game-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mg-game-cat {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--rp-green-soft);
+  color: var(--rp-green-deep);
+}
+
+.mg-game-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--rp-text);
+  line-height: 1.2;
+}
+
+.mg-game-desc {
+  font-size: 13px;
+  color: var(--rp-text-muted);
+  line-height: 1.35;
+}
+
+.mg-game-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--rp-green-deep);
+}
+
+.mg-game-play-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--rp-lime);
+  color: var(--rp-green-deep);
+  font-weight: 900;
+  font-size: 14px;
+  border: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Shared In-Game Shell */
+.gsh-root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--rp-bg);
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  gap: 10px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.gsh-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+}
+
+.gsh-icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 1.5px solid var(--rp-border);
+  background: var(--rp-card);
+  color: var(--rp-green-deep);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.gsh-title-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.gsh-title {
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--rp-text);
+  margin: 0;
+}
+
+.gsh-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rp-text-muted);
+}
+
+.gsh-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gsh-loading {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+}
+
+.gsh-progress-track {
+  width: 100%;
+  max-width: 260px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--rp-green-soft);
+  overflow: hidden;
+}
+
+.gsh-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rp-green) 0%, var(--rp-lime) 100%);
+  transition: width 0.25s ease;
+}
+
+.gsh-stars-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 6px 0 12px;
+}
+
+.gsh-star-slot {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rp-green-soft);
+}
+
+.gsh-breakdown {
+  background: var(--rp-bg);
+  border: 1px solid var(--rp-border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.gsh-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gsh-reward-banner {
+  background: linear-gradient(135deg, #0F4D2E 0%, #1F7A45 100%);
+  color: #FFFDF5;
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gsh-fly-diamond {
+  position: fixed;
+  z-index: 2500;
+  pointer-events: none;
+}
+
+.gsh-btn-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}

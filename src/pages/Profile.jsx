@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowLeft, ChevronRight, Shield } from 'lucide-react';
+import { Check, ChevronRight, Copy, ArrowLeft, Shield } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useRewards } from '../context/RewardContext.jsx';
 import { RP_EASE } from '../styles/motion.js';
@@ -17,15 +17,44 @@ function formatFullBalance(val) {
     : num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+async function copyIdWithFallback(text) {
+  if (!text) return false;
+  if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+  try {
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.setAttribute('readonly', '');
+    el.style.position = 'fixed';
+    el.style.left = '-9999px';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export default function Profile() {
   const nav = useNavigate();
   const { state, user, balance, isBrowserDemo, updateSetting } = useRewards();
   const [toastMsg, setToastMsg] = useState('');
+  const [idCopied, setIdCopied] = useState(false);
   const toastTimerRef = useRef(null);
+  const copyTimerRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
 
@@ -36,7 +65,20 @@ export default function Profile() {
   }, []);
 
   const displayName = user?.firstName || 'Player';
-  const displayId = user?.uniqueId || 'Not authenticated';
+  const uniqueIdValue = typeof user?.uniqueId === 'string' ? user.uniqueId.trim() : '';
+  const displayId = uniqueIdValue || 'Not authenticated';
+
+  const handleCopyId = async () => {
+    if (!uniqueIdValue) return;
+    const ok = await copyIdWithFallback(uniqueIdValue);
+    if (ok) {
+      setIdCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setIdCopied(false), 1500);
+    } else {
+      showToast('Unable to copy ID.');
+    }
+  };
   const xpTarget = Math.max(100, state.level * 100);
   const xpPct = Math.min(100, Math.round((state.xp / xpTarget) * 100));
   const settings = state.settings || { sound: true, animations: true, notifications: true };
@@ -73,9 +115,25 @@ export default function Profile() {
       <section className="profile-identity" aria-label="User Profile Details">
         <UserAvatar user={user} size={76} />
         <div className="profile-name">{displayName}</div>
-        <div className="profile-meta tabular">
-          ID: {displayId} • Level {state.level}
+        <div className="profile-id-row">
+          <span className="profile-id-label">Your ID:</span>
+          <span className="profile-id-value tabular">{displayId}</span>
+          {uniqueIdValue && (
+            <button
+              type="button"
+              className="profile-copy-btn"
+              onClick={handleCopyId}
+              aria-label="Copy ID"
+            >
+              {idCopied ? (
+                <Check size={15} color="var(--rp-green)" strokeWidth={2.5} />
+              ) : (
+                <Copy size={15} />
+              )}
+            </button>
+          )}
         </div>
+        <div className="profile-meta tabular">Level {state.level}</div>
         {user?.username && <div className="profile-meta">@{user.username}</div>}
         <div className="profile-xp-wrap">
           <div className="progress">

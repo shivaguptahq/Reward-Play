@@ -7,7 +7,7 @@ import {
   MIN_TRANSFER_UNITS,
   fromUnits,
   maskUniqueId,
-  parseExactDiamondUnits,
+  parseWholeDiamondUnits,
 } from '../../_lib/units.js';
 
 const UNIQUE_ID_REGEX = /^\d{6,20}$/;
@@ -59,9 +59,9 @@ export async function onRequestPost(context) {
     return errorJson('MISSING_IDEMPOTENCY_KEY', 'Valid transfer idempotencyKey is required.', 400);
   }
 
-  const amountUnits = parseExactDiamondUnits(body.amount);
+  const amountUnits = parseWholeDiamondUnits(body.amount);
   if (amountUnits === null) {
-    return errorJson('INVALID_AMOUNT', 'Enter a valid transfer amount (up to 6 decimals).', 400);
+    return errorJson('INVALID_AMOUNT', 'Enter a valid whole number of diamonds.', 400);
   }
   if (amountUnits < MIN_TRANSFER_UNITS) {
     return errorJson(

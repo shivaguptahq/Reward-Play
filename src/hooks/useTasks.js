@@ -22,10 +22,6 @@ function getUtcCalendarDay(date = new Date()) {
   const safe = date instanceof Date ? date : new Date(date);
   return safe.toISOString().slice(0, 10);
 }
-import {
-  ADSGRAM_BLOCK_ID,
-  showRewardedAd as showAdsgramRewardedAd,
-} from '../ads/showRewardedAd.js';
 import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
 import {
   apiAdReward,
@@ -679,15 +675,11 @@ export function useTasks() {
         isWatchingRef.current = true;
         setIsWatchingAd(true);
         try {
-          const adRes = await showAdsgramRewardedAd({ blockId: ADSGRAM_BLOCK_ID });
-          if (!adRes || adRes.completed !== true) {
-            setAdError(adRes?.error || 'Advertisement could not be completed. Please try again.');
-            return false;
-          }
+          await showMonetagRewardedAd();
 
           const demoRes = browserCreditWatchedAd(
             task,
-            `adsgram_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+            `monetag_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
           );
           if (!demoRes || !demoRes.ok) {
             setAdError(demoRes?.message || 'Unable to credit demo ad reward.');
@@ -698,10 +690,10 @@ export function useTasks() {
             balanceUnits: demoRes.balanceUnits,
             refreshHistory: true,
           });
-          setAdSuccess(`+${task.rewardPerAd} Diamonds earned!`);
+          setAdSuccess(`+${task.rewardPerAd} Diamond earned!`);
           return true;
         } catch (err) {
-          setAdError(err?.message || 'Advertisement could not be completed. Please try again.');
+          setAdError(err?.message || 'Ad is not available right now. Please try again.');
           return false;
         } finally {
           isWatchingRef.current = false;
@@ -711,11 +703,6 @@ export function useTasks() {
 
       if (authStatus !== 'authenticated') {
         setAdError('Open inside Telegram to watch rewarded ads.');
-        return false;
-      }
-
-      if (!adVerificationConfigured) {
-        setAdError('Rewarded ads are currently unavailable.');
         return false;
       }
 
@@ -730,26 +717,20 @@ export function useTasks() {
       isWatchingRef.current = true;
       setIsWatchingAd(true);
       try {
-        // 1. Obtain server-issued ad session nonce before showing AdsGram Rewarded Ad
+        // 1. Obtain server-issued ad session nonce before showing Monetag Rewarded Interstitial
         const startRes = await apiAdStart(today);
         if (!startRes || !startRes.nonce) {
+          setAdError('Unable to start ad session. Please try again.');
           return false;
         }
 
-        // 2. Show AdsGram Rewarded Ad (blockId 64921); never credit unless SDK confirms completion
-        const adRes = await showAdsgramRewardedAd({ blockId: ADSGRAM_BLOCK_ID });
-        if (!adRes || adRes.completed !== true) {
-          setAdError(adRes?.error || 'Advertisement could not be completed. Please try again.');
-          return false;
-        }
+        // 2. Show Monetag Rewarded Interstitial (show_12452964()); never credit unless promise resolves
+        await showMonetagRewardedAd();
 
-        // 3. Only after AdsGram completion, claim reward from authenticated backend
-        const rewardRes = await apiAdReward(
-          startRes.nonce,
-          adRes.postbackSignature || '',
-          today
-        );
+        // 3. Only after ad completion, claim reward from authenticated backend
+        const rewardRes = await apiAdReward(startRes.nonce, '', today);
         if (!rewardRes || !rewardRes.ok) {
+          setAdError(rewardRes?.message || 'Unable to verify ad reward.');
           return false;
         }
 
@@ -771,18 +752,20 @@ export function useTasks() {
         setTaskState(nextState);
         syncServerBalance(rewardRes.balance, { refreshHistory: true });
         syncTasksFromServer();
-        setAdSuccess(`+${Number(rewardRes.reward ?? task.rewardPerAd)} Diamonds earned!`);
+        setAdSuccess(`+${Number(rewardRes.reward ?? task.rewardPerAd)} Diamond earned!`);
         return true;
       } catch (err) {
-        setAdError(err?.message || 'Advertisement could not be completed. Please try again.');
+        setAdError(err?.message || 'Ad is not available right now. Please try again.');
         return false;
       } finally {
         isWatchingRef.current = false;
         setIsWatchingAd(false);
       }
     },
-    [adVerificationConfigured, authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
+    [authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
   );
+
+  const settleAbandonedSnakeRef = useRef(false);
 
   const startSnakeSession = useCallback(
     (snakeTask, sessionId) => {
@@ -956,6 +939,32 @@ export function useTasks() {
     },
     [authStatus, isBrowserDemo, syncServerBalance, syncTasksFromServer]
   );
+
+  // Settle an unclaimed Game Over Snake round from a closed session once safely
+  useEffect(() => {
+    if (settleAbandonedSnakeRef.current) return;
+    if (!isBrowserDemo && authStatus !== 'authenticated') return;
+
+    const snakeTask = TASKS_CONFIG.find((t) => t.type === 'snake');
+    if (!snakeTask) return;
+
+    const read = readModeTasksStorage(isBrowserDemo);
+    const pendingSnake = read.state.tasks?.[snakeTask.id];
+    if (
+      pendingSnake &&
+      pendingSnake.currentGameSessionId &&
+      pendingSnake.currentGameStatus === 'gameover' &&
+      Number(pendingSnake.currentGameDiamondsEaten || 0) > 0 &&
+      !pendingSnake.claimedMode
+    ) {
+      settleAbandonedSnakeRef.current = true;
+      queueMicrotask(() => {
+        claimSnakeSession(snakeTask, pendingSnake.currentGameSessionId, 'normal');
+      });
+    } else {
+      settleAbandonedSnakeRef.current = true;
+    }
+  }, [authStatus, claimSnakeSession, isBrowserDemo]);
 
   const completeSnakeSession = useCallback((snakeTask, sessionKey, status = 'gameover') => {
     if (!snakeTask) return false;

@@ -17,6 +17,8 @@ export function createFreshSnakeSession(now = Date.now(), sessionId = createSess
     currentGameRewardTenths: initialTier,
     currentGameReward: initialTier / 10,
     currentGameStatus: 'ready',
+    pendingRewardUnits: 0,
+    claimedMode: null,
     startedAt: now,
     lastUpdatedAt: now,
   };
@@ -36,7 +38,8 @@ export function normalizeSnakeSession(raw, now = Date.now()) {
     raw.currentGameStatus === 'ready' ||
     raw.currentGameStatus === 'playing' ||
     raw.currentGameStatus === 'paused' ||
-    raw.currentGameStatus === 'gameover'
+    raw.currentGameStatus === 'gameover' ||
+    raw.currentGameStatus === 'claimed'
       ? raw.currentGameStatus
       : 'ready';
 
@@ -49,6 +52,11 @@ export function normalizeSnakeSession(raw, now = Date.now()) {
     currentGameRewardTenths: rewardTenths,
     currentGameReward: rewardTenths / 10,
     currentGameStatus: status,
+    pendingRewardUnits:
+      Number.isSafeInteger(raw.pendingRewardUnits) && raw.pendingRewardUnits >= 0
+        ? raw.pendingRewardUnits
+        : 0,
+    claimedMode: raw.claimedMode === 'normal' || raw.claimedMode === 'x2' ? raw.claimedMode : null,
     startedAt: Number.isFinite(raw.startedAt) && raw.startedAt > 0 ? raw.startedAt : now,
     lastUpdatedAt:
       Number.isFinite(raw.lastUpdatedAt) && raw.lastUpdatedAt > 0

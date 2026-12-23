@@ -421,7 +421,7 @@ export function RewardProvider({ children }) {
   }, [authStatus, isBrowserDemo, state.checkIn, syncServerBalance]);
 
   const submitWithdrawal = useCallback(
-    async ({ method, destination = '', diamonds }) => {
+    async ({ method, destination = '', bankDetails = null, diamonds, idempotencyKey = '' }) => {
       if (isBrowserDemo) {
         return {
           success: false,
@@ -439,31 +439,38 @@ export function RewardProvider({ children }) {
         const res = await apiWithdrawalCreate({
           method,
           destination,
+          bankDetails,
           diamonds,
-          idempotencyKey: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          idempotencyKey:
+            idempotencyKey || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
         });
 
+        await syncServerBalance(res.balance, {
+          balanceUnits: res.balanceUnits,
+          refreshHistory: true,
+        });
         setState((s) => ({
           ...s,
-          balance: Number(res.balance ?? s.balance),
           withdrawals: [res.record, ...(Array.isArray(s.withdrawals) ? s.withdrawals : [])].slice(
             0,
             100
           ),
         }));
-        setUser((u) => (u ? { ...u, balance: Number(res.balance ?? u.balance) } : u));
-        refreshTransactions();
         return { success: true, record: res.record };
       } catch (err) {
         if (err?.code === 'INSUFFICIENT_BALANCE') {
-          return { success: false, reason: 'insufficient' };
+          return {
+            success: false,
+            reason: 'insufficient',
+            message: 'Not enough diamonds',
+          };
         }
         return { success: false, reason: err?.code || 'withdraw_failed', message: err?.message };
       } finally {
         isSubmittingWithdrawRef.current = false;
       }
     },
-    [authStatus, isBrowserDemo, refreshTransactions]
+    [authStatus, isBrowserDemo, syncServerBalance]
   );
 
   const transferDiamonds = useCallback(

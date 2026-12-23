@@ -3,6 +3,7 @@ import { requireAdminRequest, serializeUser } from '../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../_lib/rateLimit.js';
 import { serializeTransaction } from '../../_lib/ledger.js';
 import { fromUnits } from '../../_lib/units.js';
+import { serializeWithdrawalForAdmin } from '../../_lib/withdrawals.js';
 
 export async function onRequestGet(context) {
   const auth = await requireAdminRequest(context);
@@ -53,16 +54,9 @@ export async function onRequestGet(context) {
     user: serializeUser(userRow, false),
     miningClaimsCount: Number(miningCountRow?.cnt || 0),
     transactions: (Array.isArray(txRes?.results) ? txRes.results : []).map(serializeTransaction),
-    withdrawals: (Array.isArray(wdRes?.results) ? wdRes.results : []).map((w) => ({
-      id: w.id,
-      method: w.method,
-      destination: w.destination,
-      diamonds: Number(w.diamonds),
-      rupees: Number(w.rupees),
-      status: w.status,
-      createdAt: w.created_at,
-      reviewedAt: w.reviewed_at || null,
-    })),
+    withdrawals: (Array.isArray(wdRes?.results) ? wdRes.results : []).map(
+      serializeWithdrawalForAdmin
+    ),
     adminLogs: (Array.isArray(logsRes?.results) ? logsRes.results : []).map((l) => ({
       id: l.id,
       adminTelegramId: l.admin_telegram_id,

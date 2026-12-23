@@ -1,74 +1,31 @@
 import { useId } from 'react';
+import { controllerIconImg } from '../../config/assets.js';
+import { DiamondIcon } from './DiamondIcon.jsx';
 
 export function DiamondArt({ size = 28, className = '', style }) {
-  const uid = useId();
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 64 64"
-      fill="none"
-      className={className}
-      style={style}
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id={`${uid}-top`} x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#7AD8FF" />
-          <stop offset="48%" stopColor="#1E9BF0" />
-          <stop offset="100%" stopColor="#0D64BA" />
-        </linearGradient>
-        <linearGradient id={`${uid}-hi`} x1="14" y1="10" x2="36" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d="M18 11H46L58 25L32 55L6 25L18 11Z" fill={`url(#${uid}-top)`} />
-      <path d="M18 11H46L41 25H23L18 11Z" fill="#A6E6FF" fillOpacity="0.58" />
-      <path d="M6 25H23L32 55L6 25Z" fill="#1384D9" fillOpacity="0.72" />
-      <path d="M41 25H58L32 55L41 25Z" fill="#0B5CAD" fillOpacity="0.78" />
-      <path d="M23 25H41L32 55L23 25Z" fill="#44B8FA" fillOpacity="0.88" />
-      <path d="M19.5 13.5L11 23.5L21 23.5L25 13.5H19.5Z" fill={`url(#${uid}-hi)`} />
-      <circle cx="48" cy="14" r="2.2" fill="#FFFDF5" fillOpacity="0.9" />
-    </svg>
-  );
+  return <DiamondIcon size={size} className={className} style={style} />;
 }
 
 export function ControllerArt({ size = 84, className = '', style }) {
-  const uid = useId();
   return (
-    <svg width={size} height={size} viewBox="0 0 96 96" fill="none" className={className} style={style} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${uid}-body`} x1="16" y1="22" x2="80" y2="78" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFDF5" />
-          <stop offset="55%" stopColor="#EBF2DA" />
-          <stop offset="100%" stopColor="#C9D8A7" />
-        </linearGradient>
-        <linearGradient id={`${uid}-pad`} x1="20" y1="26" x2="76" y2="66" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2A9555" />
-          <stop offset="100%" stopColor="#0F4D2E" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="48" cy="80" rx="30" ry="7" fill="#09321D" fillOpacity="0.35" />
-      <path
-        d="M27 32C17.5 32 10 42 8.5 58C7.5 68 15 74 23 68.5L32 60H64L73 68.5C81 74 88.5 68 87.5 58C86 42 78.5 32 69 32H27Z"
-        fill={`url(#${uid}-body)`}
-      />
-      <path d="M28 34.5C20.5 34.5 14 42 12.5 53" stroke="#FFFFFF" strokeWidth="3.5" strokeLinecap="round" strokeOpacity="0.85" />
-      {/* D-pad */}
-      <rect x="23" y="42" width="16" height="6" rx="2.5" fill={`url(#${uid}-pad)`} />
-      <rect x="28" y="37" width="6" height="16" rx="2.5" fill={`url(#${uid}-pad)`} />
-      {/* Action buttons */}
-      <circle cx="66" cy="39.5" r="3.6" fill="#F5B82E" />
-      <circle cx="72.5" cy="45.5" r="3.6" fill="#1E9BF0" />
-      <circle cx="66" cy="51.5" r="3.6" fill="#1F7A45" />
-      <circle cx="59.5" cy="45.5" r="3.6" fill="#B8E661" />
-      {/* Center sticks */}
-      <circle cx="40" cy="53" r="4.8" fill="#13251B" />
-      <circle cx="56" cy="53" r="4.8" fill="#13251B" />
-      <circle cx="38.8" cy="51.6" r="1.4" fill="#6B766E" />
-      <circle cx="54.8" cy="51.6" r="1.4" fill="#6B766E" />
-    </svg>
+    <img
+      src={controllerIconImg}
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      className={className}
+      decoding="async"
+      style={{
+        width: size,
+        height: size,
+        objectFit: 'contain',
+        display: 'block',
+        flexShrink: 0,
+        filter: 'drop-shadow(0 8px 14px rgba(5, 36, 20, 0.35))',
+        ...style,
+      }}
+    />
   );
 }
 

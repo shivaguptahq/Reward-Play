@@ -1,7 +1,7 @@
 import { json } from '../../_lib/response.js';
 import { authenticateRequest } from '../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../_lib/rateLimit.js';
-import { fromUnits } from '../../_lib/units.js';
+import { serializeWithdrawalForUser } from '../../_lib/withdrawals.js';
 
 export async function onRequestGet(context) {
   const auth = await authenticateRequest(context);
@@ -21,18 +21,7 @@ export async function onRequestGet(context) {
     .bind(auth.tgUser.telegramId)
     .all();
 
-  const items = (Array.isArray(res?.results) ? res.results : []).map((w) => ({
-    id: w.id,
-    method: w.method,
-    destination: w.destination,
-    diamonds: Number(w.diamonds),
-    amount: fromUnits(w.amount_units),
-    rupees: Number(w.rupees),
-    status: w.status,
-    adminNote: w.admin_note || null,
-    createdAt: w.created_at,
-    reviewedAt: w.reviewed_at || null,
-  }));
+  const items = (Array.isArray(res?.results) ? res.results : []).map(serializeWithdrawalForUser);
 
   return json({ ok: true, withdrawals: items });
 }

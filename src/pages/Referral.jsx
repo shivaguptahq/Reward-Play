@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Share2 } from 'lucide-react';
+import { ArrowLeft, Share2 } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiReferralOverview } from '../services/api.js';
 import { browserGetReferralOverview } from '../services/browserService.js';
 import { copyTextWithFallback } from '../utils/clipboard.js';
-import diamondImg from '../images/diamond-logo-2-Photoroom.png';
+import { diamondIconImg as diamondImg, referCharacterImg } from '../config/assets.js';
+import { DiamondIcon } from '../components/art/DiamondIcon.jsx';
 import './Referral.css';
 
 function formatReferralDate(ts) {
@@ -27,7 +28,7 @@ function formatEarned(val) {
 
 export default function Referral() {
   const nav = useNavigate();
-  const { user, authStatus, isBrowserDemo, applyReferralCode } = useRewards();
+  const { user, authStatus, isBrowserDemo } = useRewards();
   const canUseReferral = authStatus === 'authenticated' || isBrowserDemo;
 
   const [overview, setOverview] = useState(null);
@@ -38,11 +39,6 @@ export default function Referral() {
   const [toastMsg, setToastMsg] = useState('');
   const toastTimerRef = useRef(null);
   const copyTimerRef = useRef(null);
-
-  const [codeInput, setCodeInput] = useState('');
-  const [applying, setApplying] = useState(false);
-  const [applySuccess, setApplySuccess] = useState('');
-  const [applyError, setApplyError] = useState('');
 
   useEffect(() => {
     return () => {
@@ -91,7 +87,6 @@ export default function Referral() {
 
   const referralCode = overview?.referralCode || user?.referralCode || '';
   const referralLink = overview?.referralLink || '';
-  const hasReferrer = Boolean(overview?.hasReferrer ?? user?.hasReferrer);
   const stats = overview?.stats || {
     totalReferrals: 0,
     successfulReferrals: 0,
@@ -164,34 +159,6 @@ export default function Referral() {
     );
   };
 
-  const handleApplySubmit = async (e) => {
-    e.preventDefault();
-    if (applying || hasReferrer) return;
-
-    const cleaned = codeInput.trim().toUpperCase();
-    setApplySuccess('');
-    setApplyError('');
-
-    if (!/^RP[A-Z0-9]{8}$/.test(cleaned)) {
-      setApplyError('Enter a valid referral code (example: RP8K29XQ4A).');
-      return;
-    }
-
-    setApplying(true);
-    try {
-      const res = await applyReferralCode(cleaned);
-      if (res && res.success) {
-        setApplySuccess('Referral code applied successfully!');
-        setCodeInput('');
-        await loadOverview();
-      } else {
-        setApplyError(res?.message || 'Unable to apply referral code.');
-      }
-    } finally {
-      setApplying(false);
-    }
-  };
-
   return (
     <div className="referral-page">
       {toastMsg && (
@@ -200,7 +167,7 @@ export default function Referral() {
         </div>
       )}
 
-      {/* A. Header */}
+      {/* Header */}
       <header className="referral-header">
         <button
           type="button"
@@ -217,19 +184,25 @@ export default function Referral() {
         <div className="referral-header-spacer" aria-hidden="true" />
       </header>
 
-      {/* B. Referral Reward Card */}
+      {/* Section 1: Top Hero Card */}
       <section className="referral-hero-card" aria-label="Referral Reward">
-        <div className="referral-hero-icon-wrap">
-          <img src={diamondImg} alt="Diamond" className="referral-hero-diamond" />
+        <div className="referral-hero-art-wrap">
+          <img
+            src={referCharacterImg}
+            alt="Refer and earn characters"
+            className="referral-hero-character"
+            decoding="async"
+          />
         </div>
-        <h2 className="referral-hero-heading">Invite Friends. Earn Diamonds.</h2>
-        <div className="referral-reward-pill">
-          <img src={diamondImg} alt="" className="referral-reward-pill-icon" />
-          <span>+{rewardAmount} Diamonds</span>
+        <div className="referral-hero-copy">
+          <h2 className="referral-hero-heading">Invite Friends &amp; Earn Diamonds</h2>
+          <p className="referral-hero-desc">
+            <span className="referral-hero-reward-inline tabular">
+              {rewardAmount} <DiamondIcon size={16} />
+            </span>{' '}
+            for every successful registered referral
+          </p>
         </div>
-        <p className="referral-hero-desc">
-          Earn {rewardAmount} Diamonds for every successfully registered referral.
-        </p>
       </section>
 
       {!canUseReferral && (
@@ -255,179 +228,139 @@ export default function Referral() {
         </div>
       )}
 
-      {/* C. Your Referral Code */}
-      <section className="referral-card" aria-label="Your Referral Code">
-        <h2 className="referral-section-title">Your Referral Code</h2>
-        {loading && !referralCode ? (
-          <div className="referral-skeleton" />
-        ) : (
-          <div className="referral-code-box">
-            <span className="referral-code-value" aria-label="Referral Code">
-              {referralCode || 'Unavailable'}
-            </span>
-            <button
-              type="button"
-              className={`referral-copy-icon-btn ${
-                codeCopied ? 'referral-copy-icon-btn--copied' : ''
-              }`.trim()}
-              onClick={handleCopyCode}
-              disabled={!referralCode}
-              aria-label="Copy Referral Code"
-              title="Copy Referral Code"
-            >
-              {codeCopied ? (
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M20 6L9 17L4 12"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              ) : (
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <rect
-                    x="9"
-                    y="9"
-                    width="13"
-                    height="13"
-                    rx="2.5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              )}
-            </button>
-          </div>
-        )}
-      </section>
+      {/* Section 2: One Referral Box (Link & Code together) */}
+      <section className="referral-card" aria-label="Your Referral Link and Code">
+        <div className="referral-block">
+          <h2 className="referral-section-title">Your Referral Link</h2>
+          {loading && !overview ? (
+            <div className="referral-skeleton" />
+          ) : (
+            <>
+              <div
+                className="referral-link-box"
+                title={referralLink || ''}
+                aria-label="Referral Link"
+              >
+                {referralLink || 'Bot link unavailable until bot username resolves'}
+              </div>
+              <div className="referral-link-actions">
+                <button
+                  type="button"
+                  className="referral-secondary-btn"
+                  onClick={handleCopyLink}
+                  disabled={!referralLink}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect
+                      x="9"
+                      y="9"
+                      width="13"
+                      height="13"
+                      rx="2.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span>Copy Link</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary referral-share-btn"
+                  onClick={handleShareLink}
+                  disabled={!referralLink}
+                >
+                  <Share2 size={16} />
+                  <span>Share Link</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
 
-      {/* D. Your Referral Link */}
-      <section className="referral-card" aria-label="Your Referral Link">
-        <h2 className="referral-section-title">Your Referral Link</h2>
-        {loading && !overview ? (
-          <div className="referral-skeleton" />
-        ) : (
-          <>
-            <div className="referral-link-box" aria-label="Referral Link">
-              {referralLink || 'Bot link unavailable until bot username resolves'}
-            </div>
-            <div className="referral-link-actions">
+        <div className="referral-divider" role="separator" />
+
+        <div className="referral-block">
+          <h2 className="referral-section-title">Your Referral Code</h2>
+          {loading && !referralCode ? (
+            <div className="referral-skeleton" />
+          ) : (
+            <div className="referral-code-box">
+              <span className="referral-code-value" aria-label="Referral Code">
+                {referralCode || 'Unavailable'}
+              </span>
               <button
                 type="button"
-                className="referral-secondary-btn"
-                onClick={handleCopyLink}
-                disabled={!referralLink}
+                className={`referral-copy-icon-btn ${
+                  codeCopied ? 'referral-copy-icon-btn--copied' : ''
+                }`.trim()}
+                onClick={handleCopyCode}
+                disabled={!referralCode}
+                aria-label="Copy Referral Code"
+                title="Copy Referral Code"
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <rect
-                    x="9"
-                    y="9"
-                    width="13"
-                    height="13"
-                    rx="2.5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span>Copy Link</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleShareLink}
-                disabled={!referralLink}
-              >
-                <Share2 size={15} />
-                <span>Share Link</span>
+                {codeCopied ? (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M20 6L9 17L4 12"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                ) : (
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect
+                      x="9"
+                      y="9"
+                      width="13"
+                      height="13"
+                      rx="2.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M5 15H4C2.89543 15 2 14.1046 2 13V4C2 2.89543 2.89543 2 4 2H13C14.1046 2 15 2.89543 15 4V5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
               </button>
             </div>
-          </>
-        )}
+          )}
+        </div>
       </section>
 
-      {/* E. Referral Statistics */}
-      <section className="referral-stats-grid" aria-label="Referral Statistics">
-        <div className="referral-stat-box">
+      {/* Section 3: One Stats Box (3 equal columns with thin dividers) */}
+      <section className="referral-stats-card" aria-label="Referral Statistics">
+        <div className="referral-stat-col">
           <div className="referral-stat-val">{stats.totalReferrals}</div>
           <div className="referral-stat-label">Total Referrals</div>
         </div>
-        <div className="referral-stat-box">
+        <div className="referral-stat-col">
           <div className="referral-stat-val">{stats.successfulReferrals}</div>
           <div className="referral-stat-label">Successful Referrals</div>
         </div>
-        <div className="referral-stat-box">
+        <div className="referral-stat-col">
           <div className="referral-stat-val referral-stat-val--accent">
             {formatEarned(stats.diamondsEarned)}
           </div>
-          <div className="referral-stat-label">Diamonds Earned</div>
+          <div className="referral-stat-label referral-stat-label--diamond">
+            <span>Diamonds Earned</span>
+            <DiamondIcon size={13} />
+          </div>
         </div>
       </section>
 
-      {/* G. Enter Referral Code Section */}
-      <section className="referral-card" aria-label="Have a Referral Code?">
-        <h2 className="referral-section-title">Have a Referral Code?</h2>
-        <p className="referral-section-desc">
-          Enter your friend&apos;s referral code to get connected.
-        </p>
-
-        {hasReferrer ? (
-          <div className="referral-connected-pill" role="status">
-            <CheckCircle2 size={16} />
-            <span>Referral code already connected to your account.</span>
-          </div>
-        ) : (
-          <form className="referral-apply-form" onSubmit={handleApplySubmit} noValidate>
-            <input
-              type="text"
-              className="referral-apply-input"
-              placeholder="e.g. RP8K29XQ4A"
-              maxLength={14}
-              value={codeInput}
-              onChange={(e) => {
-                setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''));
-                setApplyError('');
-                setApplySuccess('');
-              }}
-              disabled={applying || !canUseReferral}
-              aria-label="Enter referral code"
-            />
-            <button
-              type="submit"
-              className="btn btn-primary referral-apply-btn"
-              disabled={applying || !canUseReferral || !codeInput.trim()}
-            >
-              {applying ? 'Applying...' : 'Apply Code'}
-            </button>
-          </form>
-        )}
-
-        {applySuccess && (
-          <div className="referral-feedback-ok" role="status">
-            {applySuccess}
-          </div>
-        )}
-        {applyError && (
-          <div className="referral-feedback-err" role="alert">
-            {applyError}
-          </div>
-        )}
-      </section>
-
-      {/* F. Referred Users List */}
+      {/* Section 5: Referred Users List */}
       <section className="referral-card" aria-label="Referred Users">
         <h2 className="referral-section-title">Referred Users</h2>
         {loading && !overview ? (

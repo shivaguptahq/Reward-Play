@@ -1,7 +1,7 @@
 import { errorJson, json, readJsonBody } from '../../_lib/response.js';
 import { requireAdminRequest } from '../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../_lib/rateLimit.js';
-import { fromUnits } from '../../_lib/units.js';
+import { serializeWithdrawalForAdmin } from '../../_lib/withdrawals.js';
 
 export async function onRequestGet(context) {
   const auth = await requireAdminRequest(context);
@@ -48,23 +48,9 @@ export async function onRequestGet(context) {
   ]);
 
   const total = Number(countRow?.total || 0);
-  const withdrawals = (Array.isArray(rowsRes?.results) ? rowsRes.results : []).map((w) => ({
-    id: w.id,
-    telegramId: w.telegram_id,
-    uniqueId: w.unique_id || '',
-    username: w.username || '',
-    firstName: w.first_name || '',
-    method: w.method,
-    destination: w.destination,
-    diamonds: Number(w.diamonds),
-    amount: fromUnits(w.amount_units),
-    rupees: Number(w.rupees),
-    status: w.status,
-    adminNote: w.admin_note || '',
-    reviewedBy: w.reviewed_by || null,
-    reviewedAt: w.reviewed_at || null,
-    createdAt: w.created_at,
-  }));
+  const withdrawals = (Array.isArray(rowsRes?.results) ? rowsRes.results : []).map(
+    serializeWithdrawalForAdmin
+  );
 
   return json({
     ok: true,
