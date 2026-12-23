@@ -169,10 +169,42 @@ function buildLobbyFromDemoState(st) {
     };
   }
 
+  const sessionCounts = {};
+  for (const s of Object.values(st.sessions || {})) {
+    const gid = s?.gameId;
+    if (!MASTER_GAMES_CATALOG.some((g) => g.id === gid)) continue;
+    const startedAt = Number(s?.startedAt || 0);
+    if (!sessionCounts[gid]) {
+      sessionCounts[gid] = { playCount: 0, lastPlayedAt: 0 };
+    }
+    sessionCounts[gid].playCount += 1;
+    if (startedAt > sessionCounts[gid].lastPlayedAt) {
+      sessionCounts[gid].lastPlayedAt = startedAt;
+    }
+  }
+
+  let hotGame = null;
+  for (const [gid, info] of Object.entries(sessionCounts)) {
+    if (
+      info.playCount > 0 &&
+      (!hotGame ||
+        info.playCount > hotGame.playCount ||
+        (info.playCount === hotGame.playCount && info.lastPlayedAt > hotGame.lastPlayedAt))
+    ) {
+      hotGame = {
+        gameId: gid,
+        playCount: info.playCount,
+        lastPlayedAt: info.lastPlayedAt,
+        updatedAt: Date.now(),
+      };
+    }
+  }
+
   return {
     ok: true,
     dayUtc: st.dayUtc,
     weekKey: st.weekKey,
+    hotGame,
     dailyLimits: {
       globalCapDiamonds: globalCap,
       globalEarnedDiamonds: st.globalEarnedToday,

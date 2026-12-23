@@ -4,7 +4,12 @@
   gap: var(--rp-space-4);
 }
 
+.mg-game-cards {
+  padding-top: 4px;
+}
+
 .mg-duo-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -13,6 +18,27 @@
   background: var(--rp-card);
   border: 1.5px solid var(--rp-border);
   box-shadow: var(--rp-shadow-sm);
+}
+
+.mg-hot-badge {
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #FF7A18 0%, #EA380A 100%);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  box-shadow: 0 3px 8px rgba(234, 56, 10, 0.3);
+  border: 1.5px solid var(--rp-bg, #FAF7EA);
+  pointer-events: none;
 }
 
 .mg-duo-card-top {

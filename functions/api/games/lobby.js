@@ -111,12 +111,40 @@ export async function onRequestGet(context) {
     const globalEarnedUnits = Number(counters.global?.diamondsEarnedUnits || 0);
     const globalRemainingUnits = Math.max(0, globalCapUnits - globalEarnedUnits);
 
+    let hotGame = null;
+    try {
+      const hotRow = await db
+        .prepare(
+          `SELECT
+             game_id,
+             COUNT(*) AS play_count,
+             MAX(started_at) AS last_played_at
+           FROM game_sessions
+           WHERE game_id IN ('brain_battle','territory_wars','pizza_empire','tiny_kingdom','maze_escape')
+           GROUP BY game_id
+           ORDER BY play_count DESC, last_played_at DESC
+           LIMIT 1`
+        )
+        .first();
+      if (hotRow?.game_id && Number(hotRow.play_count || 0) > 0) {
+        hotGame = {
+          gameId: hotRow.game_id,
+          playCount: Number(hotRow.play_count),
+          lastPlayedAt: Number(hotRow.last_played_at || 0),
+          updatedAt: now,
+        };
+      }
+    } catch {
+      hotGame = null;
+    }
+
     return json({
       ok: true,
       dayUtc,
       weekKey,
       balance: fromUnits(userRow.balance),
       balanceUnits: Number(userRow.balance || 0),
+      hotGame,
       dailyLimits: {
         globalCapDiamonds: fromUnits(globalCapUnits),
         globalEarnedDiamonds: fromUnits(globalEarnedUnits),

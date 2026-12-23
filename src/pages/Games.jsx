@@ -1,38 +1,82 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, Star } from 'lucide-react';
+import { Flame, Play, Star } from 'lucide-react';
 import { useRewards } from '../context/RewardContext.jsx';
 import {
   MASTER_GAMES_CATALOG,
   formatDiamonds,
-  getMasterGameById,
 } from '../config/masterGames.js';
 import { fetchLobbyState } from '../services/gamePlatformClient.js';
 import { audioManager } from '../services/audioManager.js';
 import { MasterGameArtwork } from '../components/art/MasterGameArt.jsx';
 import { DiamondIcon } from '../components/art/DiamondIcon.jsx';
 import { UserAvatar } from '../components/art/UserAvatar.jsx';
-import { BalancePill, Button, Skeleton } from '../components/ui/index.js';
+import { BalancePill, Skeleton } from '../components/ui/index.js';
 import '../components/games/games.css';
 import './Games.css';
 
+const HOT_CACHE_LIVE_KEY = 'rp_hot_game_live_v1';
+const HOT_CACHE_DEMO_KEY = 'rp_hot_game_demo_v1';
+const VALID_GAME_IDS = new Set(MASTER_GAMES_CATALOG.map((g) => g.id));
+
+function readCachedHotGameId(isDemo) {
+  try {
+    const raw = localStorage.getItem(isDemo ? HOT_CACHE_DEMO_KEY : HOT_CACHE_LIVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.gameId === 'string' && VALID_GAME_IDS.has(parsed.gameId)
+      ? parsed.gameId
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedHotGame(isDemo, hotGame) {
+  try {
+    const key = isDemo ? HOT_CACHE_DEMO_KEY : HOT_CACHE_LIVE_KEY;
+    if (hotGame?.gameId && VALID_GAME_IDS.has(hotGame.gameId)) {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          gameId: hotGame.gameId,
+          updatedAt: Number(hotGame.updatedAt || Date.now()),
+        })
+      );
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function Games() {
   const nav = useNavigate();
-  const { user, balance } = useRewards();
+  const { user, balance, isBrowserDemo } = useRewards();
   const [lobby, setLobby] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [hotGameId, setHotGameId] = useState(() => readCachedHotGameId(isBrowserDemo));
 
   const loadLobby = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetchLobbyState();
       setLobby(res);
+      if (res && Object.prototype.hasOwnProperty.call(res, 'hotGame')) {
+        const nextHotId =
+          res.hotGame?.gameId && VALID_GAME_IDS.has(res.hotGame.gameId)
+            ? res.hotGame.gameId
+            : null;
+        setHotGameId(nextHotId);
+        writeCachedHotGame(isBrowserDemo, res.hotGame);
+      }
     } catch {
-      // Keep graceful defaults if offline
+      // Keep graceful defaults and any cached HOT game if offline
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isBrowserDemo]);
 
   useEffect(() => {
     loadLobby();
@@ -42,10 +86,6 @@ export default function Games() {
   const globalDailyCap = lobby?.dailyLimits?.globalCapDiamonds ?? 5;
   const globalDailyRemaining = Math.max(0, globalDailyCap - globalDailyEarned);
 
-  const continueGame = lobby?.continuePlaying?.gameId
-    ? getMasterGameById(lobby.continuePlaying.gameId)
-    : null;
-
   const openGame = (game) => {
     audioManager.unlockFromGesture();
     audioManager.play('tap');
@@ -54,7 +94,7 @@ export default function Games() {
 
   return (
     <div className="mg-lobby page-enter">
-      {/* Header: Avatar + Live Diamond Balance */}
+      {/* Header: Avatar + Title + Live Diamond Balance */}
       <header className="mg-header">
         <div className="mg-header-user">
           <button
@@ -65,15 +105,7 @@ export default function Games() {
           >
             <UserAvatar user={user} size={40} />
           </button>
-          <div>
-            <h1 className="rp-title" style={{ fontSize: 22 }}>Games</h1>
-            <div className="mg-daily-cap-pill tabular" aria-label="Today's gameplay Diamond limit">
-              <DiamondIcon size={14} />
-              <span>
-                {formatDiamonds(globalDailyEarned)} / {globalDailyCap} today
-              </span>
-            </div>
-          </div>
+          <h1 className="rp-title" style={{ fontSize: 22 }}>Games</h1>
         </div>
 
         <BalancePill
@@ -83,29 +115,6 @@ export default function Games() {
           actionLabel="Go to Wallet"
         />
       </header>
-
-      {/* Continue Playing Card */}
-      {continueGame && (
-        <section className="mg-continue-card" aria-label="Continue playing">
-          <div className="row" style={{ gap: 12, minWidth: 0 }}>
-            <MasterGameArtwork gameId={continueGame.id} size={56} rounded={14} />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', opacity: 0.85 }}>
-                Continue Playing
-              </div>
-              <div style={{ fontSize: 17, fontWeight: 900 }}>{continueGame.title}</div>
-              <div style={{ fontSize: 12, opacity: 0.9 }}>
-                Level {lobby?.continuePlaying?.level || 1} •{' '}
-                {lobby?.continuePlaying?.mode || 'standard'}
-              </div>
-            </div>
-          </div>
-          <Button variant="lime" size="sm" onClick={() => openGame(continueGame)}>
-            <Play size={15} />
-            <span>Resume</span>
-          </Button>
-        </section>
-      )}
 
       {/* Five Games in One Unified List */}
       {loading && !lobby ? (
@@ -119,6 +128,7 @@ export default function Games() {
           {MASTER_GAMES_CATALOG.map((game) => {
             const p = lobby?.progress?.[game.id];
             const dayInfo = lobby?.dailyLimits?.byGame?.[game.id];
+            const isHot = hotGameId === game.id;
             const totalStars = Object.values(p?.starsByLevel || {}).reduce(
               (acc, v) => acc + Number(v || 0),
               0
@@ -129,7 +139,16 @@ export default function Games() {
                 : Math.min(globalDailyRemaining, game.dailyCapDiamonds);
 
             return (
-              <article key={game.id} className="mg-duo-card">
+              <article
+                key={game.id}
+                className={`mg-duo-card${isHot ? ' mg-duo-card--hot' : ''}`}
+              >
+                {isHot && (
+                  <span className="mg-hot-badge" aria-label="Most played game">
+                    <Flame size={12} fill="currentColor" strokeWidth={2.2} />
+                    <span>HOT</span>
+                  </span>
+                )}
                 <div className="mg-duo-card-top">
                   <MasterGameArtwork
                     gameId={game.id}
