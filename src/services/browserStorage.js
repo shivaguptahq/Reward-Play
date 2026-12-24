@@ -141,6 +141,7 @@ export function createDefaultBrowserState(now = Date.now()) {
       theme: 'dark',
     },
     processedKeys: [],
+    demoTransferReceipts: {},
   };
 }
 
@@ -321,6 +322,12 @@ export function migrateBrowserState(raw, now = Date.now()) {
     processedKeys: Array.isArray(raw.processedKeys)
       ? raw.processedKeys.filter((k) => typeof k === 'string').slice(-150)
       : [],
+    demoTransferReceipts:
+      raw.demoTransferReceipts &&
+      typeof raw.demoTransferReceipts === 'object' &&
+      !Array.isArray(raw.demoTransferReceipts)
+        ? raw.demoTransferReceipts
+        : {},
   };
 }
 

@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiRequest(path, { method = 'GET', body = null, dedupe = false } = {}) {
+export async function apiRequest(path, { method = 'GET', body = null, dedupe = false, signal } = {}) {
   // Central API isolation guard: Browser Demo Mode must never contact production D1 APIs
   if (isBrowserMode()) {
     throw new ApiError(
@@ -46,9 +46,16 @@ export async function apiRequest(path, { method = 'GET', body = null, dedupe = f
         method,
         headers,
         credentials: 'same-origin',
+        signal,
         body: body !== null ? JSON.stringify(body) : undefined,
       });
-    } catch {
+    } catch (fetchErr) {
+      if (fetchErr?.name === 'AbortError') {
+        throw new ApiError('Search cancelled.', {
+          status: 0,
+          code: 'ABORTED',
+        });
+      }
       throw new ApiError('Network error while contacting backend server.', {
         status: 0,
         code: 'NETWORK_ERROR',
@@ -174,13 +181,24 @@ export const apiWithdrawalCreate = ({
   });
 
 // Wallet-to-Wallet transfer endpoints
+export const apiSearchWalletRecipients = (query, { signal } = {}) =>
+  apiRequest(`/api/wallet/search?q=${encodeURIComponent(query)}`, { signal });
 export const apiLookupWalletRecipient = (uniqueId) =>
   apiRequest(`/api/wallet/recipient?uniqueId=${encodeURIComponent(uniqueId)}`);
-export const apiWalletTransfer = ({ recipientUniqueId, amount, idempotencyKey }) =>
-  apiRequest('/api/wallet/transfer', {
+export const apiGetWalletTransferStatus = (requestId) =>
+  apiRequest(`/api/wallet/transfer?requestId=${encodeURIComponent(requestId)}`);
+export const apiWalletTransfer = ({ recipientUniqueId, amount, requestId, idempotencyKey }) => {
+  const stableId = requestId || idempotencyKey;
+  return apiRequest('/api/wallet/transfer', {
     method: 'POST',
-    body: { recipientUniqueId, amount, idempotencyKey },
+    body: {
+      recipientUniqueId,
+      amount,
+      requestId: stableId,
+      idempotencyKey: stableId,
+    },
   });
+};
 
 // Referral endpoints
 export const apiReferralOverview = () => apiRequest('/api/referral/overview', { dedupe: true });

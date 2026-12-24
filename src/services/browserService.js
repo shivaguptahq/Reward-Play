@@ -1044,6 +1044,61 @@ export function browserRecordGameReward(amount, source = 'game', desc = 'Game Re
 // WALLET DEMO TRANSFER (NO REAL D1 WRITES)
 // ==========================================
 
+const DEMO_DIRECTORY_USERS = [
+  { uniqueId: '1002003001', name: 'Aarav', avatarId: 'leaf_1' },
+  { uniqueId: '1002003002', name: 'Priya', avatarId: 'leaf_2' },
+  { uniqueId: '1002003099', name: 'Rohan', avatarId: 'crown_1' },
+  { uniqueId: '9001001122', name: 'Meera', avatarId: 'gem_1' },
+  { uniqueId: '9001002233', name: 'Kabir', avatarId: 'leaf_3' },
+  { uniqueId: '5550001122', name: 'Ananya', avatarId: 'leaf_4' },
+];
+
+function createDemoTransferId() {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let out = 'TR';
+  for (let i = 0; i < 10; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function browserSearchDemoRecipients(query, now = Date.now()) {
+  const data = loadBrowserState(now);
+  const clean = typeof query === 'string' ? query.trim() : '';
+  if (!/^\d{3,20}$/.test(clean)) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'QUERY_TOO_SHORT',
+      message: 'Enter at least 3 digits to search.',
+    };
+  }
+
+  const matches = DEMO_DIRECTORY_USERS.filter(
+    (u) => u.uniqueId !== data.uniqueId && u.uniqueId.startsWith(clean)
+  );
+  // Allow any 6-20 digit non-self ID typed in demo mode to appear cleanly if not already listed
+  if (/^\d{6,20}$/.test(clean) && clean !== data.uniqueId && !matches.some((m) => m.uniqueId === clean)) {
+    const masked = `${clean.slice(0, 2)}****${clean.slice(-2)}`;
+    matches.unshift({
+      uniqueId: clean,
+      name: `Demo Player (${masked})`,
+      avatarId: 'leaf_1',
+    });
+  }
+
+  matches.sort((a, b) => {
+    if (a.uniqueId === clean && b.uniqueId !== clean) return -1;
+    if (b.uniqueId === clean && a.uniqueId !== clean) return 1;
+    return a.uniqueId.localeCompare(b.uniqueId);
+  });
+
+  return {
+    ok: true,
+    results: matches.slice(0, 10),
+  };
+}
+
 export function browserLookupDemoRecipient(uniqueId, now = Date.now()) {
   const data = loadBrowserState(now);
   const clean = typeof uniqueId === 'string' ? uniqueId.trim() : '';
@@ -1064,33 +1119,76 @@ export function browserLookupDemoRecipient(uniqueId, now = Date.now()) {
     };
   }
 
+  const found = DEMO_DIRECTORY_USERS.find((u) => u.uniqueId === clean);
   const maskedUniqueId = `${clean.slice(0, 2)}****${clean.slice(-2)}`;
+  const name = found?.name || `Demo Wallet (${maskedUniqueId})`;
   return {
     ok: true,
     recipient: {
       uniqueId: clean,
       maskedUniqueId,
-      nickname: `Demo Wallet (${maskedUniqueId})`,
+      name,
+      nickname: name,
+      avatarId: found?.avatarId || 'leaf_1',
       isDemo: true,
     },
   };
 }
 
+export function browserGetDemoTransferStatus(requestId, now = Date.now()) {
+  const data = loadBrowserState(now);
+  const cleanReq = typeof requestId === 'string' ? requestId.trim() : '';
+  const stored = cleanReq ? data.demoTransferReceipts?.[cleanReq] : null;
+  if (!stored) {
+    return {
+      ok: false,
+      status: 404,
+      error: 'TRANSFER_NOT_FOUND',
+      message: 'Transfer not found for this request.',
+    };
+  }
+  return {
+    ...stored,
+    status: 'completed',
+    balance: fromBrowserUnits(data.balanceUnits),
+    balanceUnits: data.balanceUnits,
+  };
+}
+
 export function browserTransferDiamonds(
-  { recipientUniqueId, amount, idempotencyKey },
+  { recipientUniqueId, amount, idempotencyKey, requestId },
   now = Date.now()
 ) {
   const data = loadBrowserState(now);
   const cleanRecipient = typeof recipientUniqueId === 'string' ? recipientUniqueId.trim() : '';
-  if (!/^\d{6,20}$/.test(cleanRecipient) || cleanRecipient === data.uniqueId) {
+  if (!/^\d{6,20}$/.test(cleanRecipient)) {
     return {
       ok: false,
       error: 'INVALID_RECIPIENT',
-      message: 'Enter a valid demo recipient Unique ID (not your own).',
+      message: 'Enter a valid recipient Unique ID.',
+    };
+  }
+  if (cleanRecipient === data.uniqueId) {
+    return {
+      ok: false,
+      error: 'SELF_TRANSFER',
+      message: 'You cannot send diamonds to your own wallet.',
     };
   }
 
-  const transferKey = `demo_transfer:${idempotencyKey || createTxId('tr')}`;
+  const rawReqId = String(requestId || idempotencyKey || createTxId('tr')).trim();
+  const existingReceipt = data.demoTransferReceipts?.[rawReqId];
+  if (existingReceipt) {
+    return {
+      ...existingReceipt,
+      status: 'completed',
+      idempotentReplay: true,
+      balance: fromBrowserUnits(data.balanceUnits),
+      balanceUnits: data.balanceUnits,
+    };
+  }
+
+  const transferKey = `demo_transfer:${rawReqId}`;
   if (hasProcessedKey(data, transferKey)) {
     return {
       ok: false,
@@ -1107,7 +1205,15 @@ export function browserTransferDiamonds(
       message: 'Enter a valid whole number of diamonds.',
     };
   }
-  const amountUnits = toBrowserUnits(Number(rawAmt));
+  const wholeAmt = Number(rawAmt);
+  if (wholeAmt > 1_000_000) {
+    return {
+      ok: false,
+      error: 'ABOVE_MAXIMUM',
+      message: 'Maximum transfer is 1,000,000 diamonds.',
+    };
+  }
+  const amountUnits = toBrowserUnits(wholeAmt);
   if (amountUnits < BROWSER_MICRO_SCALE) {
     return {
       ok: false,
@@ -1123,32 +1229,51 @@ export function browserTransferDiamonds(
     };
   }
 
+  const directoryMatch = DEMO_DIRECTORY_USERS.find((u) => u.uniqueId === cleanRecipient);
   const maskedUniqueId = `${cleanRecipient.slice(0, 2)}****${cleanRecipient.slice(-2)}`;
+  const recipientName = directoryMatch?.name || `Demo Wallet (${maskedUniqueId})`;
+  const transactionId = createDemoTransferId();
+
   const debited = debitLocalUnits(data, {
     amountUnits,
     source: 'transfer_out',
-    desc: `Demo Transfer to ${maskedUniqueId}`,
-    sessionKey: maskedUniqueId,
+    desc: `Sent to ${recipientName}`,
+    sessionKey: transactionId,
     now,
   });
+
+  const receiptPayload = {
+    ok: true,
+    isDemo: true,
+    status: 'completed',
+    transferId: transactionId,
+    transactionId,
+    requestId: rawReqId,
+    amount: fromBrowserUnits(amountUnits),
+    amountUnits,
+    createdAt: now,
+    recipient: {
+      uniqueId: cleanRecipient,
+      maskedUniqueId,
+      name: recipientName,
+      nickname: recipientName,
+      avatarId: directoryMatch?.avatarId || 'leaf_1',
+    },
+  };
 
   const next = saveBrowserState({
     ...debited,
     processedKeys: recordProcessedKey(debited, transferKey),
+    demoTransferReceipts: {
+      ...(debited.demoTransferReceipts || {}),
+      [rawReqId]: receiptPayload,
+    },
   });
 
   return {
-    ok: true,
-    isDemo: true,
-    transactionId: next.transactions[0]?.id || createTxId('tr'),
-    amount: fromBrowserUnits(amountUnits),
+    ...receiptPayload,
     balance: fromBrowserUnits(next.balanceUnits),
     balanceUnits: next.balanceUnits,
-    recipient: {
-      uniqueId: cleanRecipient,
-      maskedUniqueId,
-      nickname: `Demo Wallet (${maskedUniqueId})`,
-    },
     transactions: next.transactions,
   };
 }
