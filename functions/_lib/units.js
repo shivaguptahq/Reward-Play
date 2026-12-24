@@ -138,10 +138,12 @@ export function maskUniqueId(uniqueId) {
 // Tasks rules (matched to config/tasks.js)
 export const MAX_SNAKE_SESSION_EATEN = 500;
 
+export const WATCH_ADS_DAILY_LIMIT = 20;
+
 export const TASKS_META = {
   link_1: { url: 'https://example.com/1', waitSeconds: 30, reward: 5, enabled: false },
   link_2: { url: 'https://example.com/2', waitSeconds: 30, reward: 5, enabled: false },
-  watch_ads: { maxPerDay: 500, rewardPerAd: 1, minDurationMs: 1500 },
+  watch_ads: { maxPerDay: WATCH_ADS_DAILY_LIMIT, rewardPerAd: 1, minDurationMs: 1500 },
   adsgram_task: { rewardPerTask: 1, cooldownMs: 30 * 60 * 1000, minDurationMs: 1000 },
   play_snake: { chestTargetEligible: true },
   bonus: { requiredTasks: 2, reward: 10 },

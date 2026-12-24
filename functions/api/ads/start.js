@@ -8,6 +8,17 @@ export async function onRequestPost(context) {
   if (!auth.ok) return auth.response;
 
   const { db, env, tgUser } = auth;
+  const hasRewardSecret = Boolean(
+    typeof env?.ADSGRAM_REWARD_SECRET === 'string' && env.ADSGRAM_REWARD_SECRET.trim()
+  );
+  if (!hasRewardSecret) {
+    return errorJson(
+      'ADSGRAM_VERIFICATION_UNAVAILABLE',
+      'Server-side ad verification is not configured yet.',
+      503
+    );
+  }
+
   const now = Date.now();
   const today = getServerDayString();
 
@@ -40,15 +51,10 @@ export async function onRequestPost(context) {
     .bind(nonce, tgUser.telegramId, now, today)
     .run();
 
-  const requiresPostbackSignature = Boolean(
-    env?.AD_POSTBACK_SECRET && String(env.AD_POSTBACK_SECRET).trim()
-  );
-
   return json({
     ok: true,
     nonce,
-    provider: requiresPostbackSignature ? 'postback' : 'adsgram',
-    requiresPostbackSignature,
+    provider: 'adsgram_s2s',
     watchedToday,
     maxPerDay: TASKS_META.watch_ads.maxPerDay,
     rewardPerAd: TASKS_META.watch_ads.rewardPerAd,

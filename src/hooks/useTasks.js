@@ -735,10 +735,20 @@ export function useTasks() {
           return false;
         }
 
-        // 3. Only after SDK completion, claim reward from authenticated backend
-        const rewardRes = await apiAdReward(startRes.nonce, adRes.postbackSignature || '', today);
-        if (!rewardRes || !rewardRes.ok) {
-          setAdError(rewardRes?.message || 'Unable to verify ad reward.');
+        // 3. Wait for AdsGram's server-side GET /api/adsgram/reward callback to verify & credit
+        let rewardRes = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          rewardRes = await apiAdReward(startRes.nonce, '', today);
+          if (rewardRes?.ok && rewardRes.verified) break;
+          if (!rewardRes?.pending) break;
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+        if (!rewardRes || !rewardRes.ok || !rewardRes.verified) {
+          setAdError(
+            rewardRes?.pending
+              ? 'Ad completed — waiting for server verification. Your reward will appear shortly.'
+              : rewardRes?.message || 'Unable to verify ad reward.'
+          );
           return false;
         }
 

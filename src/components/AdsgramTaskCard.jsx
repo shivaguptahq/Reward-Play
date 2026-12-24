@@ -129,9 +129,20 @@ export default function AdsgramTaskCard() {
           nonceRef.current = startRes.nonce;
         }
 
-        const res = await apiAdsgramTaskReward(nonceRef.current, '');
-        if (!res?.ok) {
-          setErrorMsg(res?.message || 'Unable to verify task reward.');
+        // Wait for AdsGram's server-side GET /api/adsgram/reward callback to verify & credit
+        let res = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          res = await apiAdsgramTaskReward(nonceRef.current, '');
+          if (res?.ok && res.verified) break;
+          if (!res?.pending) break;
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+        if (!res || !res.ok || !res.verified) {
+          setErrorMsg(
+            res?.pending
+              ? 'Task completed — waiting for server verification. Your reward will appear shortly.'
+              : res?.message || 'Unable to verify task reward.'
+          );
           return;
         }
 
