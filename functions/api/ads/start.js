@@ -21,7 +21,7 @@ export async function onRequestPost(context) {
   const countRow = await db
     .prepare(
       `SELECT COUNT(*) AS cnt FROM ad_sessions
-       WHERE telegram_id = ? AND claim_date = ? AND status = 'completed'`
+       WHERE telegram_id = ? AND task_id = 'watch_ads' AND claim_date = ? AND status = 'completed'`
     )
     .bind(tgUser.telegramId, today)
     .first();

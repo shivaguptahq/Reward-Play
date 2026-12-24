@@ -32,7 +32,7 @@ export const TASKS_CONFIG = [
     reward: 5,
     temporarilyDisabled: true,
   },
-  { id: 'watch_ads', title: 'Watch Ad', type: 'ad', maxPerDay: 5, rewardPerAd: 1 },
+  { id: 'watch_ads', title: 'Watch Ad & Earn', type: 'ad', maxPerDay: 500, rewardPerAd: 1 },
 ];
 
 export function getVisibleTasksConfig() {

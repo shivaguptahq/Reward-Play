@@ -13,10 +13,7 @@ import {
 import { diamondIconImg as diamondImg } from '../config/assets.js';
 import { SNAKE_CONFIG } from '../config/tasks.js';
 import { useHandTracking } from '../hooks/useHandTracking.js';
-import {
-  showRewardedAd as showMonetagRewardedAd,
-  showRewardedPopup as showMonetagRewardedPopup,
-} from '../services/monetag.js';
+import { requireInterstitialAd } from '../ads/showRewardedAd.js';
 import { createSessionId } from '../utils/snakeProgression.js';
 import './SnakeGameModal.css';
 
@@ -343,7 +340,7 @@ export default function SnakeGameModal({
     setClaimState({ status: 'ad_loading', mode: 'x2', payout: 0, error: '' });
 
     try {
-      await showMonetagRewardedAd();
+      await requireInterstitialAd();
       setClaimState({ status: 'submitting', mode: 'x2', payout: 0, error: '' });
 
       const res = await onClaimSession(snakeTask, sessionKeyRef.current, 'x2');
@@ -384,7 +381,7 @@ export default function SnakeGameModal({
     // Invoke Rewarded Popup ('pop') directly on user tap before any await
     let popupPromise;
     try {
-      popupPromise = showMonetagRewardedPopup();
+      popupPromise = requireInterstitialAd();
     } catch (err) {
       popupPromise = Promise.reject(err);
     }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRewards } from '../context/RewardContext.jsx';
 import { apiSpinClaim } from '../services/api.js';
 import { browserClaimSpin } from '../services/browserService.js';
-import { showRewardedPopup as showMonetagRewardedPopup } from '../services/monetag.js';
+import { requireInterstitialAd } from '../ads/showRewardedAd.js';
 
 export const SPIN_STORAGE_KEY = 'rp_spin';
 export const FREE_SPIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -119,7 +119,7 @@ export function useSpinWheel(open) {
       setSpinResult(null);
       setIsAdLoading(true);
       try {
-        popupPromise = showMonetagRewardedPopup();
+        popupPromise = requireInterstitialAd();
       } catch (err) {
         isSpinningRef.current = false;
         setIsAdLoading(false);

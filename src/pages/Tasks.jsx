@@ -9,6 +9,7 @@ import { useTelegramBackButton } from '../hooks/useTelegramBackButton.js';
 import { getCheckInSummary } from '../constants/checkin.js';
 import { GiftBoxArt, TrophyArt } from '../components/art/GameArt.jsx';
 import { Card, EmptyState, Tabs, TaskRow } from '../components/ui/index.js';
+import AdsgramTaskCard from '../components/AdsgramTaskCard.jsx';
 import SnakeGameModal from '../components/SnakeGameModal.jsx';
 import './Tasks.css';
 
@@ -193,6 +194,8 @@ export default function Tasks() {
               </motion.div>
             );
           })()}
+
+          <AdsgramTaskCard />
 
           <TaskRow
             icon={<Flame size={22} />}

@@ -1,9 +1,9 @@
 import {
+  isAdsgramBusy,
+  isAdsgramSupported,
+  showInterstitialAd,
   showRewardedAd,
-  showRewardedPopup,
-  isMonetagAvailable,
-  isMonetagAdInFlight,
-} from './monetag.js';
+} from '../ads/showRewardedAd.js';
 import { audioManager } from './audioManager.js';
 import { isBrowserMode } from './environment.js';
 import { apiRequest } from './api.js';
@@ -14,7 +14,6 @@ let activePlacement = null;
 
 function logAdEventSafe({ gameId, sessionId, placement, format, status, reason = '' }) {
   if (isBrowserMode()) return;
-  // Never await before popup; fire-and-forget audit trail when not critical
   apiRequest('/api/games/ad/event', {
     method: 'POST',
     body: {
@@ -30,23 +29,18 @@ function logAdEventSafe({ gameId, sessionId, placement, format, status, reason =
 
 class SharedAdManager {
   isBusy() {
-    return Boolean(activePlacement) || isMonetagAdInFlight();
+    return Boolean(activePlacement) || isAdsgramBusy();
   }
 
   isAvailable() {
-    return isMonetagAvailable();
+    return isAdsgramSupported();
   }
 
-  /**
-   * Triggers a user-initiated rewarded ad (`interstitial` or `popup`).
-   * IMPORTANT: For `format === 'popup'`, `showRewardedPopup()` is invoked synchronously
-   * before any async wait so popup blockers allow it cleanly.
-   */
   async watchRewardedAd({
     gameId,
     sessionId = null,
     placement,
-    format = 'interstitial',
+    format = 'rewarded',
     onPause = null,
     onResume = null,
   }) {
@@ -85,11 +79,11 @@ class SharedAdManager {
     }
 
     try {
-      // Trigger SDK directly on tap call stack!
       const adPromise =
-        format === 'popup' ? showRewardedPopup() : showRewardedAd();
+        format === 'interstitial' || format === 'popup'
+          ? showInterstitialAd()
+          : showRewardedAd();
 
-      // Record "offered" concurrently after SDK trigger
       logAdEventSafe({
         gameId,
         sessionId,
@@ -99,6 +93,22 @@ class SharedAdManager {
       });
 
       const sdkRes = await adPromise;
+      if (!sdkRes.completed) {
+        logAdEventSafe({
+          gameId,
+          sessionId,
+          placement,
+          format,
+          status: 'failed',
+          reason: sdkRes.aborted ? 'AD_ABORTED' : 'AD_FAILED',
+        });
+        return {
+          ok: false,
+          error: sdkRes.aborted ? 'AD_ABORTED' : 'AD_FAILED',
+          message: sdkRes.error || FRIENDLY_AD_UNAVAILABLE,
+        };
+      }
+
       logAdEventSafe({
         gameId,
         sessionId,
@@ -112,18 +122,18 @@ class SharedAdManager {
         format: sdkRes.format,
         completedAt: sdkRes.completedAt,
       };
-    } catch (err) {
+    } catch {
       logAdEventSafe({
         gameId,
         sessionId,
         placement,
         format,
         status: 'failed',
-        reason: err?.code || 'AD_FAILED',
+        reason: 'AD_FAILED',
       });
       return {
         ok: false,
-        error: err?.code || 'AD_FAILED',
+        error: 'AD_FAILED',
         message: FRIENDLY_AD_UNAVAILABLE,
       };
     } finally {

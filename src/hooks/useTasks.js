@@ -22,7 +22,7 @@ function getUtcCalendarDay(date = new Date()) {
   const safe = date instanceof Date ? date : new Date(date);
   return safe.toISOString().slice(0, 10);
 }
-import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
+import { requireInterstitialAd, showRewardedAd } from '../ads/showRewardedAd.js';
 import {
   apiAdReward,
   apiAdStart,
@@ -675,11 +675,15 @@ export function useTasks() {
         isWatchingRef.current = true;
         setIsWatchingAd(true);
         try {
-          await showMonetagRewardedAd();
+          const adRes = await showRewardedAd();
+          if (!adRes.completed) {
+            setAdError(adRes.error || 'Ad was not completed. Watch the full ad to earn your reward.');
+            return false;
+          }
 
           const demoRes = browserCreditWatchedAd(
             task,
-            `monetag_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+            `adsgram_demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
           );
           if (!demoRes || !demoRes.ok) {
             setAdError(demoRes?.message || 'Unable to credit demo ad reward.');
@@ -717,18 +721,22 @@ export function useTasks() {
       isWatchingRef.current = true;
       setIsWatchingAd(true);
       try {
-        // 1. Obtain server-issued ad session nonce before showing Monetag Rewarded Interstitial
+        // 1. Obtain server-issued ad session nonce before showing AdsGram Rewarded (67529)
         const startRes = await apiAdStart(today);
         if (!startRes || !startRes.nonce) {
           setAdError('Unable to start ad session. Please try again.');
           return false;
         }
 
-        // 2. Show Monetag Rewarded Interstitial (show_12452964()); never credit unless promise resolves
-        await showMonetagRewardedAd();
+        // 2. Show AdsGram Rewarded Ad (blockId "67529"); never credit on skip/error
+        const adRes = await showRewardedAd();
+        if (!adRes.completed) {
+          setAdError(adRes.error || 'Ad was not completed. Watch the full ad to earn your reward.');
+          return false;
+        }
 
-        // 3. Only after ad completion, claim reward from authenticated backend
-        const rewardRes = await apiAdReward(startRes.nonce, '', today);
+        // 3. Only after SDK completion, claim reward from authenticated backend
+        const rewardRes = await apiAdReward(startRes.nonce, adRes.postbackSignature || '', today);
         if (!rewardRes || !rewardRes.ok) {
           setAdError(rewardRes?.message || 'Unable to verify ad reward.');
           return false;
@@ -1016,8 +1024,8 @@ export function useTasks() {
     setBonusBusy(true);
 
     try {
-      // Gate 10 Diamond completion reward behind Monetag Rewarded Interstitial
-      await showMonetagRewardedAd();
+      // Gate 10 Diamond completion reward behind AdsGram Interstitial (int-67558)
+      await requireInterstitialAd();
 
       if (isBrowserDemo) {
         const demoRes = browserClaimDailyChest();

@@ -147,6 +147,15 @@ export const apiAdReward = (nonce, postbackSignature = '', clientDate = '') =>
     method: 'POST',
     body: { nonce, postbackSignature, clientDate },
   });
+export const apiAdsgramTaskStatus = () =>
+  apiRequest('/api/ads/task/start', { method: 'GET', dedupe: true });
+export const apiAdsgramTaskStart = () =>
+  apiRequest('/api/ads/task/start', { method: 'POST', body: {} });
+export const apiAdsgramTaskReward = (nonce, postbackSignature = '') =>
+  apiRequest('/api/ads/task/reward', {
+    method: 'POST',
+    body: { nonce, postbackSignature },
+  });
 export const apiSnakeStart = (sessionId) =>
   apiRequest('/api/games/snake/start', { method: 'POST', body: { sessionId } });
 export const apiSnakeCollect = (sessionId, eventIndex, clientDate) =>

@@ -31,7 +31,7 @@ import {
 } from '../services/browserService.js';
 import { getCheckInSummary } from '../constants/checkin.js';
 import { audioManager } from '../services/audioManager.js';
-import { showRewardedAd as showMonetagRewardedAd } from '../services/monetag.js';
+import { requireInterstitialAd } from '../ads/showRewardedAd.js';
 
 const DAILY_LIMIT = 100;
 const SETTINGS_STORAGE_KEY = 'rp_settings_v1';
@@ -391,8 +391,8 @@ export function RewardProvider({ children }) {
 
     isClaimingCheckInRef.current = true;
     try {
-      // Gate Daily Check-in claim behind Monetag Rewarded Interstitial completion
-      await showMonetagRewardedAd();
+      // Gate Daily Check-in claim behind AdsGram Interstitial (int-67558) completion
+      await requireInterstitialAd();
 
       if (isBrowserDemo) {
         const res = browserClaimCheckIn();
