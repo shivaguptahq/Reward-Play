@@ -1,5 +1,6 @@
 import { Component, Suspense, lazy } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { isGameVisible } from '../config/featureFlags.js';
 import { getMasterGameById, normalizeGameId } from '../config/masterGames.js';
 import { GameLoadingScreen } from '../components/games/index.js';
 
@@ -39,16 +40,8 @@ export default function GameScreen() {
   const gameId = normalizeGameId(rawId);
   const meta = getMasterGameById(gameId);
 
-  if (!meta) {
-    return (
-      <GameLoadingScreen
-        gameId="brain_battle"
-        title="Game Not Found"
-        error="This game could not be found. Return to the Games Lobby to pick one of the five games."
-        onRetry={() => nav('/games')}
-        onBack={() => nav('/games')}
-      />
-    );
+  if (!meta || !isGameVisible(meta.id)) {
+    return <Navigate to="/games" replace />;
   }
 
   let View = BrainBattleGame;

@@ -1,6 +1,7 @@
 import { Home, Gamepad2, Trophy, Wallet } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { FEATURE_FLAGS } from '../../config/featureFlags.js';
 import { RP_SPRINGS } from '../../styles/motion.js';
 import './BottomNav.css';
 
@@ -16,6 +17,7 @@ const NAV_ITEMS = [
     path: '/leaderboard',
     label: 'Leaderboard',
     icon: Trophy,
+    hidden: !FEATURE_FLAGS.showLeaderboard,
     match: (p) => p.startsWith('/leaderboard'),
   },
   {
@@ -34,10 +36,15 @@ export default function BottomNav() {
     return null;
   }
 
+  const visibleItems = NAV_ITEMS.filter((item) => !item.hidden);
+
   return (
     <nav className="rp-bottom-nav" aria-label="Main navigation">
-      <div className="rp-bottom-nav-inner">
-        {NAV_ITEMS.map((item) => {
+      <div
+        className="rp-bottom-nav-inner"
+        style={{ gridTemplateColumns: `repeat(${visibleItems.length}, 1fr)` }}
+      >
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = item.match(loc.pathname);
           return (

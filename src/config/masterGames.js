@@ -1,3 +1,5 @@
+import { isGameVisible } from './featureFlags.js';
+
 export const GAME_IDS = {
   BRAIN_BATTLE: 'brain_battle',
   TERRITORY_WARS: 'territory_wars',
@@ -29,6 +31,7 @@ export const MASTER_GAMES_CATALOG = [
     slug: 'brain_battle',
     title: 'Brain Battle',
     description: 'Fast 10-question quiz with streaks and daily challenge.',
+    visible: isGameVisible(GAME_IDS.BRAIN_BATTLE),
     category: 'quiz',
     accent: 'violet',
     themeColors: {
@@ -62,6 +65,7 @@ export const MASTER_GAMES_CATALOG = [
     slug: 'territory_wars',
     title: 'Territory Wars',
     description: 'Capture glowing zones, slice rival trails and dominate.',
+    visible: isGameVisible(GAME_IDS.TERRITORY_WARS),
     category: 'arcade',
     accent: 'neon',
     themeColors: {
@@ -94,6 +98,7 @@ export const MASTER_GAMES_CATALOG = [
     slug: 'pizza_empire',
     title: 'Pizza Empire',
     description: 'Bake fresh orders fast and grow into a bustling chain.',
+    visible: isGameVisible(GAME_IDS.PIZZA_EMPIRE),
     category: 'tycoon',
     accent: 'tomato',
     themeColors: {
@@ -121,8 +126,9 @@ export const MASTER_GAMES_CATALOG = [
   {
     id: GAME_IDS.TINY_KINGDOM,
     slug: 'tiny_kingdom',
-    title: 'Tiny Kingdom',
-    description: '3D tower defense protecting your village from waves.',
+    title: 'Zombie Survival',
+    description: 'Survive from Zombies',
+    visible: isGameVisible(GAME_IDS.TINY_KINGDOM),
     category: 'strategy',
     accent: 'kingdom',
     themeColors: {
@@ -154,6 +160,7 @@ export const MASTER_GAMES_CATALOG = [
     slug: 'maze_escape',
     title: 'Maze Escape',
     description: 'Outsmart zombies and unlock keys in 3D corridors.',
+    visible: isGameVisible(GAME_IDS.MAZE_ESCAPE),
     category: 'adventure',
     accent: 'abyss',
     themeColors: {
@@ -296,7 +303,7 @@ export const ACHIEVEMENTS_CATALOG = [
     id: 'ach_kingdom_defender',
     gameId: GAME_IDS.TINY_KINGDOM,
     title: 'Kingdom Defender',
-    description: 'Clear Tiny Kingdom defense stages.',
+    description: 'Clear Zombie Survival defense stages.',
     tiers: [
       { tier: 'bronze', target: 3, label: '3 Stages' },
       { tier: 'silver', target: 15, label: '15 Stages' },

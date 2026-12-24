@@ -391,7 +391,7 @@ export default function TinyKingdomGame() {
 
   const devPanelUI = (
     <div className="col" style={{ gap: 6 }}>
-      <strong>Tiny Kingdom Dev Panel</strong>
+      <strong>Zombie Survival Dev Panel</strong>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <Button size="sm" variant="soft" onClick={() => startStage(5)}>Jump L5 Boss</Button>
         <Button size="sm" variant="soft" onClick={() => startStage(20)}>Jump L20 Stalker</Button>
@@ -407,8 +407,8 @@ export default function TinyKingdomGame() {
   return (
     <GameShell
       gameId="tiny_kingdom"
-      title="Tiny Kingdom"
-      subtitle={phase === 'playing' ? `Stage ${selectedLevel} • Wave ${hud.wave}/${hud.totalWaves}` : '3D Tower Defense'}
+      title="Zombie Survival"
+      subtitle={phase === 'playing' ? `Stage ${selectedLevel} • Wave ${hud.wave}/${hud.totalWaves}` : 'Survive from Zombies'}
       inMatch={phase === 'playing'}
       isRewardedRound
       paused={paused}

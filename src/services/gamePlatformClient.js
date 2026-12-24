@@ -172,7 +172,8 @@ function buildLobbyFromDemoState(st) {
   const sessionCounts = {};
   for (const s of Object.values(st.sessions || {})) {
     const gid = s?.gameId;
-    if (!MASTER_GAMES_CATALOG.some((g) => g.id === gid)) continue;
+    const gameMeta = MASTER_GAMES_CATALOG.find((g) => g.id === gid);
+    if (!gameMeta || !gameMeta.visible) continue;
     const startedAt = Number(s?.startedAt || 0);
     if (!sessionCounts[gid]) {
       sessionCounts[gid] = { playCount: 0, lastPlayedAt: 0 };

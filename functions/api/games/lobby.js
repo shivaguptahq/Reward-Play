@@ -1,6 +1,7 @@
 import { errorJson, getServerDayString, json } from '../../_lib/response.js';
 import { authenticateRequest } from '../../_lib/telegramAuth.js';
 import { fromUnits, toUnits } from '../../_lib/units.js';
+import { getVisibleGameIds } from '../../../src/config/featureFlags.js';
 import {
   DAILY_MISSIONS_DEF,
   GAME_IDS,
@@ -113,26 +114,31 @@ export async function onRequestGet(context) {
 
     let hotGame = null;
     try {
-      const hotRow = await db
-        .prepare(
-          `SELECT
-             game_id,
-             COUNT(*) AS play_count,
-             MAX(started_at) AS last_played_at
-           FROM game_sessions
-           WHERE game_id IN ('brain_battle','territory_wars','pizza_empire','tiny_kingdom','maze_escape')
-           GROUP BY game_id
-           ORDER BY play_count DESC, last_played_at DESC
-           LIMIT 1`
-        )
-        .first();
-      if (hotRow?.game_id && Number(hotRow.play_count || 0) > 0) {
-        hotGame = {
-          gameId: hotRow.game_id,
-          playCount: Number(hotRow.play_count),
-          lastPlayedAt: Number(hotRow.last_played_at || 0),
-          updatedAt: now,
-        };
+      const visibleIds = getVisibleGameIds().filter((id) => GAME_IDS.includes(id));
+      if (visibleIds.length > 0) {
+        const placeholders = visibleIds.map(() => '?').join(',');
+        const hotRow = await db
+          .prepare(
+            `SELECT
+               game_id,
+               COUNT(*) AS play_count,
+               MAX(started_at) AS last_played_at
+             FROM game_sessions
+             WHERE game_id IN (${placeholders})
+             GROUP BY game_id
+             ORDER BY play_count DESC, last_played_at DESC
+             LIMIT 1`
+          )
+          .bind(...visibleIds)
+          .first();
+        if (hotRow?.game_id && Number(hotRow.play_count || 0) > 0) {
+          hotGame = {
+            gameId: hotRow.game_id,
+            playCount: Number(hotRow.play_count),
+            lastPlayedAt: Number(hotRow.last_played_at || 0),
+            updatedAt: now,
+          };
+        }
       }
     } catch {
       hotGame = null;

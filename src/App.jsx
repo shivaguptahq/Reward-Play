@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { RewardProvider, useRewards } from './context/RewardContext.jsx';
+import { FEATURE_FLAGS } from './config/featureFlags.js';
 import { RP_PAGE_TRANSITION } from './styles/motion.js';
 import BottomNav from './components/layout/BottomNav.jsx';
 import Home from './pages/Home.jsx';
@@ -62,7 +63,16 @@ function AppShell() {
               <Route path="/streak" element={<Streak />} />
               <Route path="/task" element={<Tasks />} />
               <Route path="/tasks" element={<Tasks />} />
-              <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route
+                path="/leaderboard"
+                element={
+                  FEATURE_FLAGS.showLeaderboard ? (
+                    <Leaderboard />
+                  ) : (
+                    <Navigate to="/" replace />
+                  )
+                }
+              />
               <Route path="/wallet" element={<Wallet />} />
               <Route path="/wallet/send" element={<SendDiamonds />} />
               <Route path="/wallet/receive" element={<ReceiveDiamonds />} />

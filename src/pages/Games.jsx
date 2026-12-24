@@ -17,7 +17,8 @@ import './Games.css';
 
 const HOT_CACHE_LIVE_KEY = 'rp_hot_game_live_v1';
 const HOT_CACHE_DEMO_KEY = 'rp_hot_game_demo_v1';
-const VALID_GAME_IDS = new Set(MASTER_GAMES_CATALOG.map((g) => g.id));
+const VISIBLE_GAMES = MASTER_GAMES_CATALOG.filter((g) => g.visible);
+const VALID_GAME_IDS = new Set(VISIBLE_GAMES.map((g) => g.id));
 
 function readCachedHotGameId(isDemo) {
   try {
@@ -116,16 +117,15 @@ export default function Games() {
         />
       </header>
 
-      {/* Five Games in One Unified List */}
+      {/* Visible Games in One Unified List */}
       {loading && !lobby ? (
         <div className="col" style={{ gap: 12 }}>
-          <Skeleton height={156} />
           <Skeleton height={156} />
           <Skeleton height={156} />
         </div>
       ) : (
         <section className="mg-game-cards" aria-label="Playable Games">
-          {MASTER_GAMES_CATALOG.map((game) => {
+          {VISIBLE_GAMES.map((game) => {
             const p = lobby?.progress?.[game.id];
             const dayInfo = lobby?.dailyLimits?.byGame?.[game.id];
             const isHot = hotGameId === game.id;
