@@ -5,6 +5,7 @@ import {
   MAX_TRANSFER_UNITS,
   MIN_TRANSFER_DIAMONDS,
   MIN_TRANSFER_UNITS,
+  UNIT_SCALE,
   fromUnits,
   maskUniqueId,
   parseWholeDiamondUnits,
@@ -12,6 +13,34 @@ import {
 
 const UNIQUE_ID_REGEX = /^\d{6,20}$/;
 const IDEMPOTENCY_REGEX = /^[a-zA-Z0-9_.:-]{4,80}$/;
+const TRANSFER_ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function randomAlphanumeric10() {
+  let out = '';
+  const buf = new Uint8Array(24);
+  while (out.length < 10) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && out.length < 10; i++) {
+      // Unbiased rejection sampling: 252 = 36 * 7
+      if (buf[i] < 252) {
+        out += TRANSFER_ID_CHARS[buf[i] % 36];
+      }
+    }
+  }
+  return out;
+}
+
+async function generateUniqueTransferId(db) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = `TR${randomAlphanumeric10()}`;
+    const clash = await db
+      .prepare('SELECT 1 FROM transactions WHERE session_key = ? LIMIT 1')
+      .bind(candidate)
+      .first();
+    if (!clash) return candidate;
+  }
+  throw new Error('Unable to generate unique transaction ID.');
+}
 
 function parseStoredIdempotency(row) {
   if (!row || typeof row.response_json !== 'string') return null;
@@ -20,6 +49,50 @@ function parseStoredIdempotency(row) {
   } catch {
     return null;
   }
+}
+
+export async function onRequestGet(context) {
+  const auth = await authenticateRequest(context);
+  if (!auth.ok) return auth.response;
+
+  const { db, tgUser } = auth;
+  const now = Date.now();
+  const rl = await checkRateLimit(db, `wallet_status:${tgUser.telegramId}`, 40, 60_000, now, {
+    failClosed: true,
+  });
+  if (!rl.allowed) {
+    return rateLimitErrorResponse(rl, 'Too many status requests. Please wait a moment.');
+  }
+
+  const url = new URL(context.request.url);
+  const requestId = (url.searchParams.get('requestId') || '').trim();
+  if (!IDEMPOTENCY_REGEX.test(requestId)) {
+    return errorJson('INVALID_REQUEST_ID', 'Valid requestId is required.', 400);
+  }
+
+  const storageIdemKey = `wallet_transfer:${tgUser.telegramId}:${requestId}`;
+  const row = await db
+    .prepare('SELECT response_json FROM idempotency_keys WHERE key = ? AND telegram_id = ? LIMIT 1')
+    .bind(storageIdemKey, tgUser.telegramId)
+    .first();
+
+  const parsed = parseStoredIdempotency(row);
+  if (!parsed || !parsed.payload) {
+    return errorJson('TRANSFER_NOT_FOUND', 'Transfer not found for this request.', 404);
+  }
+
+  const freshSender = await db
+    .prepare('SELECT balance FROM users WHERE telegram_id = ? LIMIT 1')
+    .bind(tgUser.telegramId)
+    .first();
+
+  return json({
+    ...parsed.payload,
+    status: 'completed',
+    requestId,
+    balance: fromUnits(freshSender?.balance ?? 0),
+    balanceUnits: Number(freshSender?.balance ?? 0),
+  });
 }
 
 export async function onRequestPost(context) {
@@ -50,13 +123,16 @@ export async function onRequestPost(context) {
   }
 
   const headerIdem = context.request.headers.get('X-Idempotency-Key') || '';
-  const rawIdem =
+  const bodyRequestId =
+    typeof body.requestId === 'string' && body.requestId.trim() ? body.requestId.trim() : '';
+  const bodyIdem =
     typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
       ? body.idempotencyKey.trim()
-      : headerIdem.trim();
+      : '';
+  const rawIdem = bodyRequestId || bodyIdem || headerIdem.trim();
 
   if (!IDEMPOTENCY_REGEX.test(rawIdem)) {
-    return errorJson('MISSING_IDEMPOTENCY_KEY', 'Valid transfer idempotencyKey is required.', 400);
+    return errorJson('MISSING_IDEMPOTENCY_KEY', 'Valid transfer requestId is required.', 400);
   }
 
   const amountUnits = parseWholeDiamondUnits(body.amount);
@@ -109,7 +185,7 @@ export async function onRequestPost(context) {
       .bind(tgUser.telegramId)
       .first(),
     db
-      .prepare('SELECT telegram_id, unique_id, first_name FROM users WHERE unique_id = ? LIMIT 1')
+      .prepare('SELECT telegram_id, unique_id, first_name, username, avatar_id FROM users WHERE unique_id = ? LIMIT 1')
       .bind(recipientUniqueId)
       .first(),
   ]);
@@ -123,31 +199,42 @@ export async function onRequestPost(context) {
   if (String(recipientRow.telegram_id) === String(senderRow.telegram_id)) {
     return errorJson('SELF_TRANSFER', 'You cannot send diamonds to your own wallet.', 400);
   }
-  if (Number(senderRow.balance || 0) < amountUnits) {
+  const availableWholeUnits = Math.floor(Number(senderRow.balance || 0) / UNIT_SCALE) * UNIT_SCALE;
+  if (availableWholeUnits < amountUnits || Number(senderRow.balance || 0) < amountUnits) {
     return errorJson('INSUFFICIENT_BALANCE', 'Insufficient available balance.', 400);
   }
 
-  const transferId = `TR${now.toString(36).toUpperCase()}${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+  const transferId = await generateUniqueTransferId(db);
   const senderNickname =
     typeof senderRow.first_name === 'string' && senderRow.first_name.trim()
       ? senderRow.first_name.trim().slice(0, 40)
       : 'Miner';
   const recipientNickname =
-    typeof recipientRow.first_name === 'string' && recipientRow.first_name.trim()
-      ? recipientRow.first_name.trim().slice(0, 40)
-      : 'Miner';
+    (typeof recipientRow.first_name === 'string' && recipientRow.first_name.trim()) ||
+    (typeof recipientRow.username === 'string' && recipientRow.username.trim()) ||
+    'Miner';
+  const recipientName = recipientNickname.slice(0, 40);
   const maskedRecipientId = maskUniqueId(recipientRow.unique_id);
 
   const responsePayload = {
     ok: true,
+    status: 'completed',
     transferId,
+    transactionId: transferId,
+    requestId: rawIdem,
     amount: fromUnits(amountUnits),
     amountUnits,
     fee: 0,
     feeUnits: 0,
     totalDeducted: fromUnits(amountUnits),
     recipient: {
-      nickname: recipientNickname,
+      uniqueId: String(recipientRow.unique_id),
+      name: recipientName,
+      nickname: recipientName,
+      avatarId:
+        typeof recipientRow.avatar_id === 'string' && recipientRow.avatar_id.trim()
+          ? recipientRow.avatar_id
+          : 'leaf_1',
       maskedUniqueId: maskedRecipientId,
     },
     createdAt: now,
