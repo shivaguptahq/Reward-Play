@@ -14,6 +14,7 @@ import { BUILTIN_QUIZ_BANK } from '../functions/_lib/quizBank.js';
 import { settleVerifiedGameReward } from '../functions/_lib/gamePlatform.js';
 import { onRequestPost as startQuizHandler } from '../functions/api/games/quiz/start.js';
 import { onRequestPost as answerQuizHandler } from '../functions/api/games/quiz/answer.js';
+import { onRequestPost as finishQuizHandler } from '../functions/api/games/quiz/finish.js';
 
 const BOT_TOKEN = '123456:TEST_TOKEN_DO_NOT_USE';
 
@@ -272,6 +273,92 @@ const capRes = await settleVerifiedGameReward({
   boosted: true,
 });
 assert.equal(capRes.creditedUnits, 0, 'Replay or double payout must credit 0 after daily cap reached');
+
+// 3b-2. Preview must never promise x2 reward it cannot credit at daily cap / session limit
+function makeFinishPreviewDb(countersList) {
+  const activeMetrics = {
+    questionIds: ['sc01', 'sc02'],
+    questionDifficulties: ['easy', 'easy'],
+    answers: [
+      { index: 0, questionId: 'sc01', difficulty: 'easy', correct: true, tenthsEarned: 2, pointsEarned: 100 },
+      { index: 1, questionId: 'sc02', difficulty: 'easy', correct: true, tenthsEarned: 2, pointsEarned: 100 },
+    ],
+    score: 200,
+    correctCount: 2,
+    baseTenths: 4,
+    streak: 2,
+    maxStreak: 2,
+  };
+  let status = 'active';
+  return {
+    prepare(sql) {
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes('FROM users WHERE')) {
+            return { telegram_id: '777', unique_id: '1234567890', referral_code: 'REF777', username: 'quiztester', first_name: 'Quiz', balance: 0 };
+          }
+          if (sql.includes('SELECT * FROM game_sessions')) {
+            return { session_id: 'pv_1', telegram_id: '777', game_id: 'brain_battle', mode: 'standard', status, started_at: Date.now() - 20000, metrics_json: JSON.stringify(activeMetrics) };
+          }
+          return null;
+        },
+        async all() {
+          if (sql.includes('FROM daily_counters')) return { results: countersList };
+          return { results: [] };
+        },
+        async run() {
+          if (sql.includes("status = 'previewing'")) {
+            status = 'previewing';
+            return { meta: { changes: 1 } };
+          }
+          return { meta: { changes: 1 } };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+}
+
+// Case A: Session limit reached (5/5) -> preview earns 0 and hides x2
+const prevFullRes = await finishQuizHandler({
+  env: {
+    DB: makeFinishPreviewDb([
+      { scope: 'global', diamonds_earned_units: 2000000, rewarded_sessions: 5, ad_counts_json: '{}' },
+      { scope: 'brain_battle', diamonds_earned_units: 2000000, rewarded_sessions: 5, ad_counts_json: '{}' },
+    ]),
+    TELEGRAM_BOT_TOKEN: BOT_TOKEN,
+  },
+  request: new Request('https://example.test/api/games/quiz/finish', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+    body: JSON.stringify({ sessionId: 'pv_1', action: 'preview' }),
+  }),
+});
+const prevFullJson = await prevFullRes.json();
+assert.equal(prevFullJson.earnedTenths, 0);
+assert.equal(prevFullJson.doubledAmount, 0);
+assert.equal(prevFullJson.canDouble, false);
+
+// Case B: Remaining daily room is 0.4 Diamonds and base earned >= 0.4 -> 1x=0.4, x2 cannot give extra -> canDouble=false
+const prevTightRes = await finishQuizHandler({
+  env: {
+    DB: makeFinishPreviewDb([
+      { scope: 'global', diamonds_earned_units: 4600000, rewarded_sessions: 3, ad_counts_json: '{}' },
+      { scope: 'brain_battle', diamonds_earned_units: 4600000, rewarded_sessions: 3, ad_counts_json: '{}' },
+    ]),
+    TELEGRAM_BOT_TOKEN: BOT_TOKEN,
+  },
+  request: new Request('https://example.test/api/games/quiz/finish', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': initData },
+    body: JSON.stringify({ sessionId: 'pv_1', action: 'preview' }),
+  }),
+});
+const prevTightJson = await prevTightRes.json();
+assert.equal(prevTightJson.earnedTenths, 4);
+assert.equal(prevTightJson.doubledAmount, 0.4);
+assert.equal(prevTightJson.canDouble, false);
 
 // 3c. Client live-mode hydration from localStorage matched to server questionIds
 globalThis.localStorage = {

@@ -404,7 +404,12 @@ export default function BrainBattleGame() {
   const finalScore = resultData?.correctCount ?? correctCount;
   const earnedTenths = Number(resultData?.earnedTenths || 0);
   const earnedDiamonds = Number(resultData?.earned ?? earnedTenths / 10);
-  const doubledDiamonds = Number(resultData?.doubledAmount ?? (earnedTenths * 2) / 10);
+  const doubledDiamonds = Number(resultData?.doubledAmount ?? 0);
+  const canDoubleReward =
+    earnedTenths > 0 &&
+    (resultData?.canDouble !== undefined
+      ? Boolean(resultData.canDouble)
+      : doubledDiamonds > earnedDiamonds);
   const isActionBusy = claimingAction !== null;
 
   return (
@@ -578,27 +583,35 @@ export default function BrainBattleGame() {
                     )}
                   </motion.button>
 
-                  <motion.button
-                    type="button"
-                    className="qz-double-btn"
-                    disabled={claimed || isActionBusy}
-                    whileTap={!claimed && !isActionBusy ? { scale: 0.97 } : undefined}
-                    onClick={handleDoubleTap}
-                  >
-                    <span className="qz-double-icon-wrap">
-                      <img src={videoIconImg} alt="" className="qz-double-video-icon" />
-                      <span className="qz-double-x2-badge">x2</span>
-                    </span>
-                    <span className="tabular">
-                      {claimingAction === 'ad'
-                        ? 'Loading ad...'
-                        : claimingAction === 'double'
-                        ? 'Applying x2...'
-                        : `Get ${formatDiamondAmount(doubledDiamonds)}`}
-                    </span>
-                    <DiamondArt size={20} />
-                  </motion.button>
+                  {canDoubleReward && (
+                    <motion.button
+                      type="button"
+                      className="qz-double-btn"
+                      disabled={claimed || isActionBusy}
+                      whileTap={!claimed && !isActionBusy ? { scale: 0.97 } : undefined}
+                      onClick={handleDoubleTap}
+                    >
+                      <span className="qz-double-icon-wrap">
+                        <img src={videoIconImg} alt="" className="qz-double-video-icon" />
+                        <span className="qz-double-x2-badge">x2</span>
+                      </span>
+                      <span className="tabular">
+                        {claimingAction === 'ad'
+                          ? 'Loading ad...'
+                          : claimingAction === 'double'
+                          ? 'Applying x2...'
+                          : `Get ${formatDiamondAmount(doubledDiamonds)}`}
+                      </span>
+                      <DiamondArt size={20} />
+                    </motion.button>
+                  )}
                 </>
+              )}
+
+              {earnedTenths <= 0 && resultData?.capReason && (
+                <div className="qz-result-msg" role="status">
+                  {resultData.capReason}
+                </div>
               )}
 
               {claimMessage && (

@@ -1,8 +1,9 @@
-import { errorJson, json, readJsonBody } from '../../../_lib/response.js';
+import { errorJson, getServerDayString, json, readJsonBody } from '../../../_lib/response.js';
 import { authenticateRequest } from '../../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../../_lib/rateLimit.js';
-import { fromUnits } from '../../../_lib/units.js';
+import { fromUnits, toUnits } from '../../../_lib/units.js';
 import {
+  getDailyCountersForUser,
   getGameProgressRow,
   loadGameConfigs,
   safeJsonParse,
@@ -11,6 +12,41 @@ import {
 import { DIFFICULTY_TENTHS, loadMergedQuizBank } from '../../../_lib/quizBank.js';
 
 const TENTHS_SCALE = 100_000; // 0.1 Diamond = 100,000 micro-diamonds
+
+async function getRemainingQuizCapInfo(db, telegramId, now) {
+  const dayUtc = getServerDayString(new Date(now));
+  const configs = await loadGameConfigs(db);
+  const { counters } = await getDailyCountersForUser(db, telegramId, dayUtc);
+  const globalCfg = configs.global || {};
+  const gameCfg = configs.brain_battle || {};
+
+  const globalCapUnits = Number(globalCfg.dailyDiamondCapUnits || toUnits(5));
+  const gameCapUnits = Math.max(toUnits(5), Number(gameCfg.dailyDiamondCapUnits || toUnits(5)));
+  const globalRoomUnits = Math.max(0, globalCapUnits - Number(counters.global?.diamondsEarnedUnits || 0));
+  const gameCounter = counters.brain_battle || { diamondsEarnedUnits: 0, rewardedSessions: 0 };
+  const gameRoomUnits = Math.max(0, gameCapUnits - Number(gameCounter.diamondsEarnedUnits || 0));
+  const sessionLimit = Number(gameCfg.dailySessionLimit || 5);
+  const sessionLimitReached =
+    sessionLimit > 0 && Number(gameCounter.rewardedSessions || 0) >= sessionLimit;
+
+  if (sessionLimitReached) {
+    return {
+      allowedRoomTenths: 0,
+      capReason: "Today's session reward limit reached. Game remains playable!",
+    };
+  }
+  const minRoomUnits = Math.min(globalRoomUnits, gameRoomUnits);
+  if (minRoomUnits <= 0) {
+    return {
+      allowedRoomTenths: 0,
+      capReason: "Today's Diamond limit reached. Game remains playable!",
+    };
+  }
+  return {
+    allowedRoomTenths: Math.floor(minRoomUnits / TENTHS_SCALE),
+    capReason: '',
+  };
+}
 
 function pickBonusPercent() {
   const buf = new Uint32Array(1);
@@ -170,7 +206,9 @@ export async function onRequestPost(context) {
 
   // Preview mode already calculated and waiting for user tap
   if (action === 'preview' && sessionRow.status === 'awaiting_claim') {
-    const pendingTenths = Number(metrics.pendingTenths || 0);
+    const capInfo = await getRemainingQuizCapInfo(db, tgUser.telegramId, now);
+    const pendingTenths = Math.min(Number(metrics.pendingTenths || 0), capInfo.allowedRoomTenths);
+    const doubledTenths = Math.min(pendingTenths * 2, capInfo.allowedRoomTenths);
     return json({
       ok: true,
       claimed: false,
@@ -181,7 +219,9 @@ export async function onRequestPost(context) {
       maxStreak: Number(metrics.maxStreak || 0),
       earnedTenths: pendingTenths,
       earned: pendingTenths / 10,
-      doubledAmount: (pendingTenths * 2) / 10,
+      doubledAmount: doubledTenths / 10,
+      canDouble: doubledTenths > pendingTenths,
+      capReason: capInfo.capReason,
       creditedTenths: 0,
       credited: 0,
       balance: fromUnits(userRow.balance || 0),
@@ -204,6 +244,9 @@ export async function onRequestPost(context) {
     }
 
     const calc = computePendingQuizOutcome(metrics, sessionRow.mode, bankMap);
+    const capInfo = await getRemainingQuizCapInfo(db, tgUser.telegramId, now);
+    const cappedPendingTenths = Math.min(calc.pendingTenths, capInfo.allowedRoomTenths);
+    const doubledTenths = Math.min(cappedPendingTenths * 2, capInfo.allowedRoomTenths);
     const historyStmts = buildHistoryStatements(
       db,
       tgUser.telegramId,
@@ -220,13 +263,15 @@ export async function onRequestPost(context) {
       stars: calc.stars,
       baseTenths: calc.baseTenths,
       bonusMultiplier: calc.bonusMultiplier,
-      pendingTenths: calc.pendingTenths,
+      pendingTenths: cappedPendingTenths,
+      doubledTenths,
+      capReason: capInfo.capReason,
       historyRecorded: true,
       review: calc.review,
     };
 
     // If 0 earned, finalize immediately with 0 credit
-    if (calc.pendingTenths <= 0) {
+    if (cappedPendingTenths <= 0) {
       const configs = await loadGameConfigs(db);
       const progress = await getGameProgressRow(db, tgUser.telegramId, 'brain_battle');
       await settleVerifiedGameReward({
@@ -296,6 +341,8 @@ export async function onRequestPost(context) {
         earnedTenths: 0,
         earned: 0,
         doubledAmount: 0,
+        canDouble: false,
+        capReason: capInfo.capReason,
         creditedTenths: 0,
         credited: 0,
         balance: fromUnits(userRow.balance || 0),
@@ -340,9 +387,11 @@ export async function onRequestPost(context) {
       stars: calc.stars,
       correctCount: calc.correctCount,
       maxStreak: Number(metrics.maxStreak || 0),
-      earnedTenths: calc.pendingTenths,
-      earned: calc.pendingTenths / 10,
-      doubledAmount: (calc.pendingTenths * 2) / 10,
+      earnedTenths: cappedPendingTenths,
+      earned: cappedPendingTenths / 10,
+      doubledAmount: doubledTenths / 10,
+      canDouble: doubledTenths > cappedPendingTenths,
+      capReason: capInfo.capReason,
       creditedTenths: 0,
       credited: 0,
       balance: fromUnits(userRow.balance || 0),
