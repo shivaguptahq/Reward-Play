@@ -53,6 +53,7 @@ export default function BrainBattleGame() {
   // Result screen state
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const [startError, setStartError] = useState('');
   const [resultData, setResultData] = useState(null);
   const [claimed, setClaimed] = useState(false);
   const [claimingAction, setClaimingAction] = useState(null); // null | 'claim' | 'double' | 'ad'
@@ -116,6 +117,7 @@ export default function BrainBattleGame() {
     setClaimingAction(null);
     setClaimMessage('');
     setVerifyError('');
+    setStartError('');
     setQuitConfirmOpen(false);
     setPhase('home');
   }, []);
@@ -169,6 +171,7 @@ export default function BrainBattleGame() {
       setClaimingAction(null);
       setClaimMessage('');
       setVerifyError('');
+      setStartError('');
       setQuitConfirmOpen(false);
       isSubmittingAnswerRef.current = false;
 
@@ -193,13 +196,12 @@ export default function BrainBattleGame() {
         }
       } catch (err) {
         audioManager.play('error');
-        showToast(err?.message || 'Unable to start quiz.');
         startLockRef.current = false;
         setStartingQuiz(false);
-        setPhase('home');
+        setStartError(err?.message || 'Unable to start quiz. Please try again.');
       }
     },
-    [selectedCategory, showToast, wheelMoving]
+    [selectedCategory, wheelMoving]
   );
 
   const loadResultPreview = useCallback(async (sid) => {
@@ -478,11 +480,35 @@ export default function BrainBattleGame() {
         </main>
       )}
 
-      {/* Loading Screen */}
+      {/* Loading Screen (spinner only, or error + Retry on failure) */}
       {phase === 'loading' && (
-        <main className="qz-loading-screen" aria-busy="true">
-          <div className="qz-spinner" />
-          <div className="qz-loading-text">Starting {selectedCategory}...</div>
+        <main className="qz-loading-screen" aria-busy={!startError}>
+          {startError ? (
+            <div className="qz-result-err">
+              <div>{startError}</div>
+              <div className="row" style={{ gap: 10, justifyContent: 'center' }}>
+                <button
+                  type="button"
+                  className="qz-retry-btn"
+                  onClick={() => startNewQuiz(selectedCategory)}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  className="qz-retry-btn"
+                  onClick={() => {
+                    setStartError('');
+                    setPhase('home');
+                  }}
+                >
+                  Back
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="qz-spinner" role="status" aria-label="Loading" />
+          )}
         </main>
       )}
 

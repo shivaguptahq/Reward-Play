@@ -52,9 +52,20 @@ export function GameShell({
       onPauseChange(true);
     } else {
       audioManager.play('back');
-      handleExit();
+      audioManager.stopMusic();
+      audioManager.releaseGamePack(gameId);
+      if (
+        typeof window !== 'undefined' &&
+        window.history.state &&
+        typeof window.history.state.idx === 'number' &&
+        window.history.state.idx > 0
+      ) {
+        nav(-1);
+      } else {
+        nav('/games', { replace: true });
+      }
     }
-  }, [inMatch, onPauseChange, handleExit]);
+  }, [gameId, inMatch, nav, onPauseChange]);
 
   useTelegramBackButton(true, handleBackTap);
 

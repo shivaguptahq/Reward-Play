@@ -32,7 +32,11 @@ export default function BottomNav() {
   const loc = useLocation();
   const nav = useNavigate();
 
-  if (loc.pathname.startsWith('/game/') || loc.pathname.startsWith('/streak')) {
+  if (
+    loc.pathname.startsWith('/game/') ||
+    loc.pathname.startsWith('/streak') ||
+    loc.pathname.startsWith('/notifications')
+  ) {
     return null;
   }
 

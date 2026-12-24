@@ -17,11 +17,8 @@ import { UserAvatar } from '../components/art/UserAvatar.jsx';
 import {
   AnimatedNumber,
   Button,
-  Card,
-  EmptyState,
   ErrorState,
   GameCard,
-  Modal,
 } from '../components/ui/index.js';
 import SpinWheelModal from '../components/SpinWheelModal.jsx';
 import './Home.css';
@@ -54,7 +51,6 @@ export default function Home() {
   const shouldAnimate = useShouldAnimate(state.settings?.animations !== false);
 
   const [spinOpen, setSpinOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [mountNow] = useState(() => Date.now());
   const [diamondPopKey, setDiamondPopKey] = useState(0);
   const [spinPressed, setSpinPressed] = useState(false);
@@ -94,6 +90,7 @@ export default function Home() {
         id: 'checkin-ready',
         title: `Day ${checkInSummary.nextUnclaimedDay} Streak Ready`,
         desc: `Claim +${checkInSummary.activeReward} Diamonds in Daily Streak.`,
+        read: false,
       });
     }
     if (!lastFreeSpinAt || mountNow - lastFreeSpinAt >= 24 * 60 * 60 * 1000) {
@@ -101,10 +98,14 @@ export default function Home() {
         id: 'spin-ready',
         title: 'Daily Free Spin Available',
         desc: 'Spin the wheel once today to test your luck.',
+        read: false,
       });
     }
+    for (const n of state.notifications || []) {
+      if (!n.read) items.push(n);
+    }
     return items;
-  }, [checkInSummary, lastFreeSpinAt, mountNow]);
+  }, [checkInSummary, lastFreeSpinAt, mountNow, state.notifications]);
 
   const prevNotifCountRef = useRef(notifications.length);
   const [bellSwingKey, setBellSwingKey] = useState(0);
@@ -177,7 +178,7 @@ export default function Home() {
             aria-label="Notifications"
             whileTap={{ scale: 0.94 }}
             transition={RP_SPRINGS.press}
-            onClick={() => setNotifOpen(true)}
+            onClick={() => nav('/notifications')}
           >
             <motion.span
               key={bellSwingKey}
@@ -414,30 +415,6 @@ export default function Home() {
       </motion.button>
 
       <SpinWheelModal open={spinOpen} onClose={() => setSpinOpen(false)} />
-
-      {/* Notifications Sheet */}
-      <Modal
-        open={notifOpen}
-        onClose={() => setNotifOpen(false)}
-        title="Notifications"
-        sheet
-      >
-        {notifications.length === 0 ? (
-          <EmptyState
-            title="All caught up"
-            message="No new alerts right now. Play games or check back tomorrow!"
-          />
-        ) : (
-          <div className="col" style={{ gap: 10 }}>
-            {notifications.map((n) => (
-              <Card key={n.id} variant="soft" style={{ padding: 12 }}>
-                <div style={{ fontWeight: 800, color: 'var(--rp-green-deep)' }}>{n.title}</div>
-                <div className="rp-caption" style={{ marginTop: 2 }}>{n.desc}</div>
-              </Card>
-            ))}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }

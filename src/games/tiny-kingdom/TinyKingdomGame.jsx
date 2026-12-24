@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FastForward, Heart, Lock, Play, Shield, Sparkles, Star, Trash2, ArrowUpCircle, Video } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, FastForward, Heart, Lock, Play, Shield, Sparkles, Star, Trash2, ArrowUpCircle, Video } from 'lucide-react';
 import { useRewards } from '../../context/RewardContext.jsx';
+import { useTelegramBackButton } from '../../hooks/useTelegramBackButton.js';
 import { audioManager } from '../../services/audioManager.js';
 import { adManager } from '../../services/adManager.js';
 import {
@@ -23,7 +25,50 @@ const TUTORIAL_STEPS = [
   'Survive all zombie waves to win Stars & Diamonds! Call Wave Early for bonus Build Points & Score.',
 ];
 
+// Temporary blank screen while new Zombie Survival gameplay is being specified.
+// Legacy Tiny Kingdom component and logic remain intact below.
 export default function TinyKingdomGame() {
+  const nav = useNavigate();
+
+  const handleBack = useCallback(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.history.state &&
+      typeof window.history.state.idx === 'number' &&
+      window.history.state.idx > 0
+    ) {
+      nav(-1);
+    } else {
+      nav('/games', { replace: true });
+    }
+  }, [nav]);
+
+  useTelegramBackButton(true, handleBack);
+
+  return (
+    <div
+      className="tk-blank-screen"
+      style={{
+        minHeight: '100dvh',
+        width: '100%',
+        background: 'var(--rp-bg, #FAF7EA)',
+        padding: 'calc(12px + var(--rp-safe-top, 0px)) 16px calc(20px + var(--rp-safe-bottom, 0px))',
+        boxSizing: 'border-box',
+      }}
+    >
+      <button
+        type="button"
+        className="rp-btn rp-btn--icon"
+        aria-label="Back"
+        onClick={handleBack}
+      >
+        <ArrowLeft size={20} color="var(--rp-green-deep)" />
+      </button>
+    </div>
+  );
+}
+
+export function LegacyTinyKingdomGame() {
   const { syncServerBalance } = useRewards();
   const [phase, setPhase] = useState('home'); // home | playing
   const [selectedLevel, setSelectedLevel] = useState(1);

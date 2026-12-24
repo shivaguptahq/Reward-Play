@@ -617,6 +617,22 @@ export function RewardProvider({ children }) {
     }));
   }, []);
 
+  const markNotificationRead = useCallback((id) => {
+    setState((s) => ({
+      ...s,
+      notifications: (s.notifications || []).map((n) =>
+        n.id === id ? { ...n, read: true } : n
+      ),
+    }));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setState((s) => ({
+      ...s,
+      notifications: (s.notifications || []).map((n) => (n.read ? n : { ...n, read: true })),
+    }));
+  }, []);
+
   const value = {
     appMode,
     isBrowserDemo,
@@ -641,6 +657,8 @@ export function RewardProvider({ children }) {
     addReward,
     spendCoins,
     pushNotification,
+    markNotificationRead,
+    markAllNotificationsRead,
     updateSetting,
     todayKey,
   };

@@ -22,6 +22,7 @@ import WithdrawPayPal from './pages/WithdrawPayPal.jsx';
 import SendDiamonds from './pages/SendDiamonds.jsx';
 import ReceiveDiamonds from './pages/ReceiveDiamonds.jsx';
 import Referral from './pages/Referral.jsx';
+import Notifications from './pages/Notifications.jsx';
 
 const AdminDashboard = lazy(() => import('./admin/AdminDashboard.jsx'));
 
@@ -43,7 +44,10 @@ function AppShell() {
   const { state } = useRewards();
   const animationsEnabled = state.settings?.animations !== false;
   const isFullscreenGame = loc.pathname.startsWith('/game/');
-  const isNoNavPage = isFullscreenGame || loc.pathname.startsWith('/streak');
+  const isNoNavPage =
+    isFullscreenGame ||
+    loc.pathname.startsWith('/streak') ||
+    loc.pathname.startsWith('/notifications');
 
   return (
     <MotionConfig reducedMotion={animationsEnabled ? 'user' : 'always'}>
@@ -77,6 +81,7 @@ function AppShell() {
               <Route path="/wallet/send" element={<SendDiamonds />} />
               <Route path="/wallet/receive" element={<ReceiveDiamonds />} />
               <Route path="/referral" element={<Referral />} />
+              <Route path="/notifications" element={<Notifications />} />
               <Route path="/withdraw" element={<Withdraw />} />
               <Route path="/withdraw/upi" element={<WithdrawUpi />} />
               <Route path="/withdraw/playstore" element={<WithdrawPlayStore />} />
