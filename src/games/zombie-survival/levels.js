@@ -6,6 +6,16 @@ import { LEVEL_CONFIGS } from './constants.js';
 
 export const FLOOR_Y = 192;
 export const PIT_DEATH_Y = 288;
+export const BUILT_LEVELS = new Set([1]);
+
+export function isLevelBuilt(levelNumber) {
+  return BUILT_LEVELS.has(Number(levelNumber));
+}
+
+export function getLatestPlayableLevel(unlockedLevel) {
+  const maxBuilt = Math.max(...BUILT_LEVELS);
+  return Math.max(1, Math.min(Number(unlockedLevel) || 1, maxBuilt));
+}
 
 function buildLevel1() {
   const cfg = LEVEL_CONFIGS[0];

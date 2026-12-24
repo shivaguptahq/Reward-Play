@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { LOGICAL_HEIGHT, PHYSICS, ZOMBIE_CONFIG, computeStarsForRun } from '../src/games/zombie-survival/constants.js';
 import { createZombieSimulation, stepZombieSimulation } from '../src/games/zombie-survival/engine.js';
-import { FLOOR_Y, createLevelInstance } from '../src/games/zombie-survival/levels.js';
+import { FLOOR_Y, createLevelInstance, getLatestPlayableLevel, isLevelBuilt } from '../src/games/zombie-survival/levels.js';
 import { stepDynamicPlatforms, stepPlayerPhysics } from '../src/games/zombie-survival/physics.js';
 import { loadZombieSave, markZombieTutorialSeen, recordZombieLevelComplete } from '../src/games/zombie-survival/storage.js';
 
@@ -319,6 +319,9 @@ globalThis.localStorage = createMemoryStorage();
   markZombieTutorialSeen();
   const saved = loadZombieSave();
   assert.equal(saved.unlockedLevel, 2);
+  assert.equal(isLevelBuilt(1), true);
+  assert.equal(isLevelBuilt(2), false);
+  assert.equal(getLatestPlayableLevel(saved.unlockedLevel), 1);
   assert.equal(saved.starsByLevel['1'], 3);
   assert.equal(saved.bestLanternsByLevel['1'], 8);
   assert.equal(saved.tutorialSeen, true);

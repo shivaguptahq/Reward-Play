@@ -1,9 +1,9 @@
 // Asset preloader & typed sprite/tile/UI/SFX registry for Zombie Survival (CC0 Kenney packs).
 
-const assetModules =
-  typeof import.meta !== 'undefined' && typeof import.meta.glob === 'function'
-    ? import.meta.glob('./assets/**/*.{png,ogg}', { eager: true, import: 'default' })
-    : {};
+const assetModules = import.meta.glob('./assets/**/*.{png,ogg}', {
+  eager: true,
+  import: 'default',
+});
 
 const URL_BY_REL = {};
 for (const [fullPath, url] of Object.entries(assetModules)) {
@@ -22,45 +22,67 @@ export function getImage(relPath) {
   return IMAGE_CACHE.get(relPath) || null;
 }
 
-export function preloadZombieAssets(onProgress) {
+export function getLoadedAssetStats() {
+  const totalImages = Object.keys(URL_BY_REL).filter((k) => k.endsWith('.png')).length;
+  return { totalImages, loadedImages: IMAGE_CACHE.size };
+}
+
+export function preloadZombieAssets() {
   if (typeof Image === 'undefined') {
-    if (onProgress) onProgress(1);
-    return Promise.resolve();
+    return Promise.resolve({ ok: true, failedAssets: [], total: 0 });
   }
   if (preloadPromise) {
-    if (onProgress) onProgress(1);
     return preloadPromise;
   }
 
   const imageKeys = Object.keys(URL_BY_REL).filter((k) => k.endsWith('.png'));
-  const total = Math.max(1, imageKeys.length);
-  let loaded = 0;
+  if (imageKeys.length === 0) {
+    return Promise.resolve({
+      ok: false,
+      failedAssets: ['No sprite assets bundled'],
+      total: 0,
+    });
+  }
 
+  const failedAssets = [];
   preloadPromise = Promise.all(
     imageKeys.map(
       (rel) =>
         new Promise((resolve) => {
-          const img = new Image();
-          const done = () => {
-            loaded += 1;
-            if (onProgress) onProgress(loaded / total);
+          const url = URL_BY_REL[rel];
+          if (!url) {
+            failedAssets.push(rel);
             resolve();
-          };
+            return;
+          }
+          if (IMAGE_CACHE.has(rel)) {
+            resolve();
+            return;
+          }
+          const img = new Image();
           img.onload = () => {
             IMAGE_CACHE.set(rel, img);
-            done();
+            resolve();
           };
           img.onerror = () => {
-            done();
+            failedAssets.push(rel);
+            resolve();
           };
-          img.src = URL_BY_REL[rel];
+          img.src = url;
         })
     )
-  ).then(() => {
-    if (onProgress) onProgress(1);
-  });
+  ).then(() => ({
+    ok: failedAssets.length === 0 && IMAGE_CACHE.size > 0,
+    failedAssets,
+    total: imageKeys.length,
+  }));
 
   return preloadPromise;
+}
+
+export function retryPreloadZombieAssets() {
+  preloadPromise = null;
+  return preloadZombieAssets();
 }
 
 export function getSfxUrls() {

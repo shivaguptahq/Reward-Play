@@ -17,8 +17,11 @@ function getTelegramWebApp() {
 
 export async function enterLandscapeFullscreen() {
   const tg = getTelegramWebApp();
+  const supports77 = !tg?.isVersionAtLeast || tg.isVersionAtLeast('7.7');
+  const supports80 = !tg?.isVersionAtLeast || tg.isVersionAtLeast('8.0');
+
   try {
-    if (tg && typeof tg.disableVerticalSwipes === 'function') {
+    if (tg && supports77 && typeof tg.disableVerticalSwipes === 'function') {
       tg.disableVerticalSwipes();
     }
   } catch {
@@ -26,7 +29,7 @@ export async function enterLandscapeFullscreen() {
   }
 
   try {
-    if (tg && typeof tg.requestFullscreen === 'function') {
+    if (tg && supports80 && typeof tg.requestFullscreen === 'function') {
       tg.requestFullscreen();
     } else if (tg && typeof tg.expand === 'function') {
       tg.expand();
@@ -38,7 +41,7 @@ export async function enterLandscapeFullscreen() {
   // Only lock orientation when already in landscape per spec
   if (isViewportLandscape()) {
     try {
-      if (tg && typeof tg.lockOrientation === 'function') {
+      if (tg && supports80 && typeof tg.lockOrientation === 'function') {
         tg.lockOrientation();
       }
     } catch {
@@ -70,8 +73,11 @@ export async function enterLandscapeFullscreen() {
 
 export function restorePortraitAndViewport() {
   const tg = getTelegramWebApp();
+  const supports77 = !tg?.isVersionAtLeast || tg.isVersionAtLeast('7.7');
+  const supports80 = !tg?.isVersionAtLeast || tg.isVersionAtLeast('8.0');
+
   try {
-    if (tg && typeof tg.unlockOrientation === 'function') {
+    if (tg && supports80 && typeof tg.unlockOrientation === 'function') {
       tg.unlockOrientation();
     }
   } catch {
@@ -79,7 +85,7 @@ export function restorePortraitAndViewport() {
   }
 
   try {
-    if (tg && typeof tg.exitFullscreen === 'function') {
+    if (tg && supports80 && typeof tg.exitFullscreen === 'function') {
       tg.exitFullscreen();
     }
   } catch {
@@ -87,7 +93,7 @@ export function restorePortraitAndViewport() {
   }
 
   try {
-    if (tg && typeof tg.enableVerticalSwipes === 'function') {
+    if (tg && supports77 && typeof tg.enableVerticalSwipes === 'function') {
       tg.enableVerticalSwipes();
     }
   } catch {

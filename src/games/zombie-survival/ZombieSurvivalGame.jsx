@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTelegramBackButton } from '../../hooks/useTelegramBackButton.js';
 import { startGameSession } from '../../services/gamePlatformClient.js';
 import { LEVEL_CONFIGS, LOGICAL_HEIGHT } from './constants.js';
+import { getLatestPlayableLevel, isLevelBuilt } from './levels.js';
 import {
   loadZombieSave,
   markZombieTutorialSeen,
@@ -25,10 +26,15 @@ import {
 import { zombieAudio } from './audio.js';
 import { createZombieSimulation, stepZombieSimulation } from './engine.js';
 import { renderZombieScene } from './renderer.js';
-import { getAssetUrl, preloadZombieAssets } from './sprites.js';
+import {
+  getAssetUrl,
+  preloadZombieAssets,
+  retryPreloadZombieAssets,
+} from './sprites.js';
 import './zombieSurvival.css';
 
 const ROTATE_MIN_DURATION_MS = 3000;
+const SPINNER_MIN_DURATION_MS = 320;
 
 function formatTimer(sec) {
   const s = Math.max(0, Math.ceil(sec || 0));
@@ -40,12 +46,15 @@ function formatTimer(sec) {
 export default function ZombieSurvivalGame() {
   const nav = useNavigate();
 
-  // 'rotate' | 'loading' | 'title' | 'levels' | 'playing' | 'countdown' | 'paused' | 'won' | 'lost'
+  // 'rotate' | 'spinner' | 'asset_error' | 'playing' | 'countdown' | 'paused' | 'won' | 'lost'
   const [phase, setPhase] = useState('rotate');
   const [isLandscape, setIsLandscape] = useState(() => isViewportLandscape());
   const [rotateMinDone, setRotateMinDone] = useState(false);
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [assetsReady, setAssetsReady] = useState(false);
+  const [assetStatus, setAssetStatus] = useState({
+    done: false,
+    ok: false,
+    failedCount: 0,
+  });
   const [midGamePortraitLock, setMidGamePortraitLock] = useState(false);
   const [countdownVal, setCountdownVal] = useState(3);
 
@@ -79,10 +88,10 @@ export default function ZombieSurvivalGame() {
   const canvasRef = useRef(null);
   const inputRef = useRef(createZombieInputState());
   const phaseRef = useRef(phase);
-  const pauseReturnPhaseRef = useRef('levels');
   const rafRef = useRef(0);
   const countdownTimerRef = useRef(0);
   const cleanupGuardRef = useRef(false);
+  const autoStartedRef = useRef(false);
   const simRef = useRef(createZombieSimulation(1));
 
   phaseRef.current = phase;
@@ -103,21 +112,21 @@ export default function ZombieSurvivalGame() {
     return () => clearTimeout(id);
   }, []);
 
-  // Preload CC0 sprite, tile, background, and UI assets
-  useEffect(() => {
-    let active = true;
-    preloadZombieAssets((pct) => {
-      if (active) setLoadProgress(Math.round(pct * 100));
-    }).then(() => {
-      if (active) {
-        setLoadProgress(100);
-        setAssetsReady(true);
-      }
+  const runAssetPreload = useCallback((isRetry = false) => {
+    const runner = isRetry ? retryPreloadZombieAssets : preloadZombieAssets;
+    runner().then((res) => {
+      setAssetStatus({
+        done: true,
+        ok: Boolean(res?.ok),
+        failedCount: res?.failedAssets?.length || 0,
+      });
     });
-    return () => {
-      active = false;
-    };
   }, []);
+
+  // Preload CC0 sprite, tile, background, and UI assets on mount
+  useEffect(() => {
+    runAssetPreload(false);
+  }, [runAssetPreload]);
 
   // Viewport orientation listener
   useEffect(() => {
@@ -142,155 +151,15 @@ export default function ZombieSurvivalGame() {
     };
   }, []);
 
-  // Rotate -> Loading -> Title, and mid-game Portrait -> Pause -> Landscape -> 3,2,1 Resume
-  useEffect(() => {
-    if (phase === 'rotate') {
-      if (!midGamePortraitLock && rotateMinDone && isLandscape) {
-        enterLandscapeFullscreen();
-        if (assetsReady) {
-          setPhase('title');
-        } else {
-          setPhase('loading');
-        }
-      } else if (midGamePortraitLock && isLandscape) {
-        enterLandscapeFullscreen();
-        setMidGamePortraitLock(false);
-        setCountdownVal(3);
-        setPhase('countdown');
-      }
-      return undefined;
-    }
-
-    if (phase === 'loading' && assetsReady) {
-      const id = setTimeout(() => setPhase('title'), 220);
-      return () => clearTimeout(id);
-    }
-
-    if ((phase === 'playing' || phase === 'countdown') && !isLandscape) {
-      clearAllInputs(inputRef.current);
-      setJoyKnob({ x: 0, y: 0 });
-      setJumpActive(false);
-      zombieAudio.stopAll();
-      setMidGamePortraitLock(true);
-      setPhase('rotate');
-    }
-    return undefined;
-  }, [assetsReady, isLandscape, midGamePortraitLock, phase, rotateMinDone]);
-
-  // 3, 2, 1 resume countdown after returning from portrait
-  useEffect(() => {
-    if (phase !== 'countdown') return undefined;
-    let current = 3;
-    setCountdownVal(current);
-    countdownTimerRef.current = setInterval(() => {
-      current -= 1;
-      if (current <= 0) {
-        clearInterval(countdownTimerRef.current);
-        countdownTimerRef.current = 0;
-        setPhase('playing');
-        zombieAudio.startMusic();
-      } else {
-        setCountdownVal(current);
-      }
-    }, 1000);
-    return () => {
-      if (countdownTimerRef.current) {
-        clearInterval(countdownTimerRef.current);
-        countdownTimerRef.current = 0;
-      }
-    };
-  }, [phase]);
-
-  // Auto-pause on background / tab switch
-  useEffect(() => {
-    const onHidden = () => {
-      if (document.hidden && phaseRef.current === 'playing') {
-        clearAllInputs(inputRef.current);
-        setJoyKnob({ x: 0, y: 0 });
-        setJumpActive(false);
-        zombieAudio.stopAll();
-        pauseReturnPhaseRef.current = 'playing';
-        setPauseSubView('menu');
-        setPhase('paused');
-      }
-    };
-    document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('blur', onHidden);
-    return () => {
-      document.removeEventListener('visibilitychange', onHidden);
-      window.removeEventListener('blur', onHidden);
-    };
-  }, []);
-
-  const performExit = useCallback(() => {
-    if (cleanupGuardRef.current) return;
-    cleanupGuardRef.current = true;
-    writeZombieSave(saveData);
-    clearAllInputs(inputRef.current);
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
-    zombieAudio.dispose();
-    restorePortraitAndViewport();
-    nav('/games', { replace: true });
-  }, [nav, saveData]);
-
-  const openPauseMenu = useCallback(() => {
-    if (phaseRef.current === 'paused') return;
-    zombieAudio.playTap();
-    clearAllInputs(inputRef.current);
-    setJoyKnob({ x: 0, y: 0 });
-    setJumpActive(false);
-    zombieAudio.stopAll();
-    pauseReturnPhaseRef.current =
-      phaseRef.current === 'levels' || phaseRef.current === 'title' ? phaseRef.current : 'playing';
-    setPauseSubView('menu');
-    setPhase('paused');
-  }, []);
-
-  // Hardware & Telegram BackButton open Pause Menu
-  const handleSystemBack = useCallback(() => {
-    const cur = phaseRef.current;
-    if (cur === 'playing' || cur === 'countdown' || cur === 'levels' || cur === 'title') {
-      openPauseMenu();
-      return;
-    }
-    if (cur === 'paused') {
-      if (pauseSubView !== 'menu') {
-        setPauseSubView('menu');
-      }
-      return;
-    }
-    if (cur === 'rotate' && rotateMinDone) {
-      performExit();
-    }
-  }, [openPauseMenu, pauseSubView, performExit, rotateMinDone]);
-
-  useTelegramBackButton(true, handleSystemBack);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    window.history.pushState({ zsPauseGuard: true }, '');
-    const onPopState = () => {
-      if (!cleanupGuardRef.current) {
-        window.history.pushState({ zsPauseGuard: true }, '');
-        handleSystemBack();
-      }
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [handleSystemBack]);
-
   const startLevel = useCallback(
     (levelNumber) => {
-      if (levelNumber > saveData.unlockedLevel) return;
-      zombieAudio.playTap();
-      enterLandscapeFullscreen();
       const idx = Math.max(0, Math.min(LEVEL_CONFIGS.length - 1, levelNumber - 1));
       const cfg = LEVEL_CONFIGS[idx];
       const showTutorial = cfg.level === 1 && !saveData.tutorialSeen;
       const sim = createZombieSimulation(cfg.level, { showTutorial });
       simRef.current = sim;
 
+      enterLandscapeFullscreen();
       setCurrentLevelIdx(idx);
       setHudState({
         timeLeftSec: cfg.timeSec,
@@ -323,18 +192,178 @@ export default function ZombieSurvivalGame() {
       }).catch(() => {});
 
       setPhase('playing');
-      zombieAudio.startMusic();
     },
-    [saveData.tutorialSeen, saveData.unlockedLevel]
+    [saveData.tutorialSeen]
   );
+
+  // Flow: Rotate -> Circular Spinner -> Auto-start latest unlocked built level (or Error + Retry)
+  // Plus mid-game Portrait -> Rotate -> Landscape -> 3,2,1 Countdown
+  useEffect(() => {
+    if (phase === 'rotate') {
+      if (!midGamePortraitLock && rotateMinDone && isLandscape) {
+        enterLandscapeFullscreen();
+        autoStartedRef.current = false;
+        setPhase('spinner');
+      } else if (midGamePortraitLock && isLandscape) {
+        enterLandscapeFullscreen();
+        setMidGamePortraitLock(false);
+        setCountdownVal(3);
+        setPhase('countdown');
+      }
+      return undefined;
+    }
+
+    if (phase === 'spinner' && assetStatus.done) {
+      if (!assetStatus.ok) {
+        setPhase('asset_error');
+        return undefined;
+      }
+      if (!autoStartedRef.current) {
+        autoStartedRef.current = true;
+        const targetLvl = getLatestPlayableLevel(saveData.unlockedLevel);
+        const id = setTimeout(() => {
+          startLevel(targetLvl);
+        }, SPINNER_MIN_DURATION_MS);
+        return () => clearTimeout(id);
+      }
+      return undefined;
+    }
+
+    if ((phase === 'playing' || phase === 'countdown') && !isLandscape) {
+      clearAllInputs(inputRef.current);
+      setJoyKnob({ x: 0, y: 0 });
+      setJumpActive(false);
+      zombieAudio.stopAll();
+      setMidGamePortraitLock(true);
+      setPhase('rotate');
+    }
+    return undefined;
+  }, [
+    assetStatus.done,
+    assetStatus.ok,
+    isLandscape,
+    midGamePortraitLock,
+    phase,
+    rotateMinDone,
+    saveData.unlockedLevel,
+    startLevel,
+  ]);
+
+  // 3, 2, 1 resume countdown after returning from portrait
+  useEffect(() => {
+    if (phase !== 'countdown') return undefined;
+    let current = 3;
+    setCountdownVal(current);
+    countdownTimerRef.current = setInterval(() => {
+      current -= 1;
+      if (current <= 0) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = 0;
+        setPhase('playing');
+        zombieAudio.startMusic();
+      } else {
+        setCountdownVal(current);
+      }
+    }, 1000);
+    return () => {
+      if (countdownTimerRef.current) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = 0;
+      }
+    };
+  }, [phase]);
+
+  // Auto-pause when tab/app goes to background
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.hidden && phaseRef.current === 'playing') {
+        clearAllInputs(inputRef.current);
+        setJoyKnob({ x: 0, y: 0 });
+        setJumpActive(false);
+        zombieAudio.stopAll();
+        setPauseSubView('menu');
+        setPhase('paused');
+      }
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('blur', onHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('blur', onHidden);
+    };
+  }, []);
+
+  const performExit = useCallback(() => {
+    if (cleanupGuardRef.current) return;
+    cleanupGuardRef.current = true;
+    writeZombieSave(saveData);
+    clearAllInputs(inputRef.current);
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+    zombieAudio.dispose();
+    restorePortraitAndViewport();
+    nav('/games', { replace: true });
+  }, [nav, saveData]);
+
+  const handleFirstUserGesture = useCallback(() => {
+    zombieAudio.unlock();
+    if (phaseRef.current === 'playing' && !zombieAudio.isPlayingMusic) {
+      zombieAudio.startMusic();
+    }
+  }, []);
+
+  const openPauseMenu = useCallback(() => {
+    if (phaseRef.current === 'paused') return;
+    zombieAudio.unlock();
+    zombieAudio.playTap();
+    clearAllInputs(inputRef.current);
+    setJoyKnob({ x: 0, y: 0 });
+    setJumpActive(false);
+    zombieAudio.stopAll();
+    setPauseSubView('menu');
+    setPhase('paused');
+  }, []);
+
+  // Hardware & Telegram BackButton open Pause Menu during play
+  const handleSystemBack = useCallback(() => {
+    const cur = phaseRef.current;
+    if (cur === 'playing' || cur === 'countdown') {
+      openPauseMenu();
+      return;
+    }
+    if (cur === 'paused') {
+      if (pauseSubView !== 'menu') {
+        setPauseSubView('menu');
+      }
+      return;
+    }
+    if ((cur === 'rotate' && rotateMinDone) || cur === 'asset_error') {
+      performExit();
+    }
+  }, [openPauseMenu, pauseSubView, performExit, rotateMinDone]);
+
+  useTelegramBackButton(true, handleSystemBack);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    window.history.pushState({ zsPauseGuard: true }, '');
+    const onPopState = () => {
+      if (!cleanupGuardRef.current) {
+        window.history.pushState({ zsPauseGuard: true }, '');
+        handleSystemBack();
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [handleSystemBack]);
 
   // Desktop keyboard input during play
   useEffect(() => {
     const onKeyDown = (e) => {
+      handleFirstUserGesture();
       if (phaseRef.current === 'paused' && e.code === 'Escape') {
-        const backTo = pauseReturnPhaseRef.current || 'playing';
-        setPhase(backTo);
-        if (backTo === 'playing') zombieAudio.startMusic();
+        setPhase('playing');
+        zombieAudio.startMusic();
         return;
       }
       if (phaseRef.current !== 'playing') return;
@@ -354,7 +383,7 @@ export default function ZombieSurvivalGame() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [openPauseMenu]);
+  }, [handleFirstUserGesture, openPauseMenu]);
 
   // Main 2D simulation & render loop
   useEffect(() => {
@@ -429,8 +458,8 @@ export default function ZombieSurvivalGame() {
             sim.timeLeftSec,
             sim.lanternsCollected
           );
-          setSaveData(markZombieTutorialSeen());
-          setSaveData(nextSave);
+          markZombieTutorialSeen();
+          setSaveData({ ...nextSave, tutorialSeen: true });
           setOutcomeInfo({
             stars: sim.stars,
             loseReason: '',
@@ -519,7 +548,7 @@ export default function ZombieSurvivalGame() {
   };
 
   const onJoyPointerDown = (e) => {
-    zombieAudio.unlock();
+    handleFirstUserGesture();
     const inp = inputRef.current;
     if (inp.joyPointerId !== null) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -541,7 +570,7 @@ export default function ZombieSurvivalGame() {
 
   const onJoyPointerUp = (e) => {
     const inp = inputRef.current;
-    if (inp.joyPointerId !== e.pointerId) return;
+    if (inputRef.current.joyPointerId !== e.pointerId) return;
     inp.joyPointerId = null;
     inp.joyDx = 0;
     inp.joyDy = 0;
@@ -551,7 +580,7 @@ export default function ZombieSurvivalGame() {
 
   // Multi-touch Jump button handlers
   const onJumpPointerDown = (e) => {
-    zombieAudio.unlock();
+    handleFirstUserGesture();
     const inp = inputRef.current;
     inp.jumpPointerIds.add(e.pointerId);
     inp.jumpPressedBuffer = true;
@@ -572,11 +601,13 @@ export default function ZombieSurvivalGame() {
   };
 
   const toggleSetting = (key) => {
+    zombieAudio.unlock();
     zombieAudio.playTap();
     setSaveData((prev) => updateZombieAudioSettings({ [key]: !prev[key] }));
   };
 
   const activeCfg = LEVEL_CONFIGS[currentLevelIdx];
+  const nextLevelBuilt = isLevelBuilt(activeCfg.level + 1);
 
   const tutorialHint =
     hudState.tutorialStep === 'move'
@@ -588,18 +619,20 @@ export default function ZombieSurvivalGame() {
       : '';
 
   return (
-    <div className="zs-root" onPointerDown={() => zombieAudio.unlock()}>
+    <div className="zs-root" onPointerDown={handleFirstUserGesture}>
       {/* ROTATE SCREEN */}
       {phase === 'rotate' && (
         <div className="zs-rotate-screen zs-fade-in" role="status" aria-live="polite">
           <div className="zs-phone-anim" aria-hidden="true">
-            <img src={getAssetUrl('ui/phone.png')} alt="" className="zs-icon-xl zs-icon-orange" />
+            {getAssetUrl('ui/phone.png') && (
+              <img src={getAssetUrl('ui/phone.png')} alt="" className="zs-icon-xl zs-icon-orange" />
+            )}
           </div>
           <h1 className="zs-rotate-title">Rotate your screen</h1>
           <p className="zs-rotate-sub">
             {midGamePortraitLock
               ? 'Game paused. Turn your phone sideways to resume in landscape.'
-              : 'Turn your device sideways to play Zombie Survival in full-screen landscape.'}
+              : 'Turn your phone sideways to play in landscape.'}
           </p>
           {(rotateMinDone || midGamePortraitLock) && (
             <button type="button" className="zs-exit-link" onClick={performExit}>
@@ -609,115 +642,38 @@ export default function ZombieSurvivalGame() {
         </div>
       )}
 
-      {/* LOADING SCREEN */}
-      {phase === 'loading' && (
-        <div className="zs-loading-screen zs-fade-in" role="status" aria-live="polite">
-          <img src={getAssetUrl('hero/idle.png')} alt="" className="zs-loading-hero" />
-          <h2 className="zs-loading-title">Zombie Survival</h2>
-          <div className="zs-loading-track">
-            <div className="zs-loading-fill" style={{ width: `${loadProgress}%` }} />
-          </div>
-          <div className="zs-loading-pct tabular">Loading world... {loadProgress}%</div>
+      {/* CIRCULAR SPINNER TRANSITION BEFORE GAMEPLAY */}
+      {phase === 'spinner' && (
+        <div className="zs-spinner-screen zs-fade-in" role="status" aria-label="Starting game">
+          <div className="zs-spinner-ring" />
         </div>
       )}
 
-      {/* TITLE SCREEN */}
-      {phase === 'title' && (
-        <div className="zs-title-screen zs-fade-in">
-          <div className="zs-title-topbar">
-            <span className="zs-edition-badge">Chapter 1: Graveyard Gate</span>
+      {/* IMAGE LOAD ERROR SCREEN WITH RETRY */}
+      {phase === 'asset_error' && (
+        <div className="zs-overlay zs-fade-in" role="alertdialog" aria-modal="true" aria-label="Asset Load Error">
+          <div className="zs-panel">
+            <h2 className="zs-panel-title">Failed to Load Sprites</h2>
+            <p className="zs-rotate-sub" style={{ maxWidth: 'none', textAlign: 'center' }}>
+              {assetStatus.failedCount > 0
+                ? `${assetStatus.failedCount} game image file(s) could not be loaded. Check your connection and retry.`
+                : 'Game sprites could not be initialized.'}
+            </p>
             <button
               type="button"
-              className="zs-gear-btn"
-              aria-label="Settings"
-              onClick={openPauseMenu}
+              className="zs-btn zs-btn--primary"
+              onClick={() => {
+                autoStartedRef.current = false;
+                setAssetStatus({ done: false, ok: false, failedCount: 0 });
+                setPhase('spinner');
+                runAssetPreload(true);
+              }}
             >
-              <img src={getAssetUrl('ui/gear.png')} alt="" className="zs-icon-md" />
+              Retry
             </button>
-          </div>
-
-          <div className="zs-title-center">
-            <div className="zs-title-cast" aria-hidden="true">
-              <img src={getAssetUrl('zombies/tall/walk0.png')} alt="" className="zs-cast-sprite zs-cast-z" />
-              <img src={getAssetUrl('zombies/walker/walk2.png')} alt="" className="zs-cast-sprite zs-cast-z2" />
-              <img src={getAssetUrl('hero/run0.png')} alt="" className="zs-cast-sprite zs-cast-hero" />
-            </div>
-            <h1 className="zs-title-logo">ZOMBIE SURVIVAL</h1>
-            <p className="zs-title-tagline">Outrun the horde across treacherous graveyard ruins</p>
-            <div className="zs-title-actions">
-              <button
-                type="button"
-                className="zs-btn zs-btn--primary zs-title-play-btn"
-                onClick={() => startLevel(1)}
-              >
-                Play Level 1
-              </button>
-              <button
-                type="button"
-                className="zs-btn zs-btn--secondary"
-                onClick={() => {
-                  zombieAudio.playTap();
-                  setPhase('levels');
-                }}
-              >
-                Select Level
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* LEVEL SELECT SCREEN */}
-      {phase === 'levels' && (
-        <div className="zs-levels-screen zs-fade-in">
-          <header className="zs-topbar">
-            <div>
-              <h1 className="zs-brand-title">Select Level</h1>
-              <div className="zs-brand-sub">Survive from Zombies • Gather Lanterns for Best Score</div>
-            </div>
-            <button
-              type="button"
-              className="zs-gear-btn"
-              aria-label="Settings"
-              onClick={openPauseMenu}
-            >
-              <img src={getAssetUrl('ui/gear.png')} alt="" className="zs-icon-md" />
+            <button type="button" className="zs-btn zs-btn--secondary" onClick={performExit}>
+              Exit
             </button>
-          </header>
-
-          <div className="zs-levels-grid" aria-label="Select Level">
-            {LEVEL_CONFIGS.map((lvl) => {
-              const unlocked = lvl.level <= saveData.unlockedLevel;
-              const earnedStars = Number(saveData.starsByLevel?.[String(lvl.level)] || 0);
-              return (
-                <button
-                  key={lvl.level}
-                  type="button"
-                  disabled={!unlocked}
-                  className={`zs-level-tile ${unlocked ? 'zs-level-tile--open' : 'zs-level-tile--locked'}`}
-                  onClick={() => startLevel(lvl.level)}
-                >
-                  <div className="zs-level-tile-head">
-                    <span className="zs-level-num tabular">{lvl.level}</span>
-                    {unlocked ? (
-                      <div className="zs-level-stars" aria-label={`${earnedStars} of 3 stars`}>
-                        {[1, 2, 3].map((s) => (
-                          <img
-                            key={s}
-                            src={getAssetUrl('ui/star.png')}
-                            alt=""
-                            className={`zs-icon-star-sm ${s <= earnedStars ? 'zs-icon-gold' : 'zs-icon-dim'}`}
-                          />
-                        ))}
-                      </div>
-                    ) : (
-                      <img src={getAssetUrl('ui/locked.png')} alt="" className="zs-icon-sm zs-icon-dim" />
-                    )}
-                  </div>
-                  <div className="zs-level-name">{lvl.name}</div>
-                </button>
-              );
-            })}
           </div>
         </div>
       )}
@@ -816,7 +772,7 @@ export default function ZombieSurvivalGame() {
             </div>
           </div>
 
-          {/* Multi-touch Controls placed cleanly in bottom band below ground */}
+          {/* Multi-touch Controls placed cleanly in lower ground zone below hero feet */}
           <div className="zs-controls-layer">
             <div
               className="zs-joy-zone"
@@ -862,29 +818,32 @@ export default function ZombieSurvivalGame() {
         <div className="zs-overlay zs-fade-in" role="dialog" aria-modal="true" aria-label="Game Settings">
           {pauseSubView === 'menu' && (
             <div className="zs-panel">
-              <h2 className="zs-panel-title">Settings & Pause</h2>
+              <h2 className="zs-panel-title">Paused</h2>
               <button
                 type="button"
                 className="zs-btn zs-btn--primary"
                 onClick={() => {
+                  zombieAudio.unlock();
                   zombieAudio.playTap();
-                  const backTo = pauseReturnPhaseRef.current || 'levels';
-                  setPhase(backTo);
-                  if (backTo === 'playing') zombieAudio.startMusic();
+                  setPhase('playing');
+                  zombieAudio.startMusic();
                 }}
               >
                 Resume
               </button>
 
-              {pauseReturnPhaseRef.current === 'playing' && (
-                <button
-                  type="button"
-                  className="zs-btn zs-btn--secondary"
-                  onClick={() => startLevel(activeCfg.level)}
-                >
-                  Restart Level
-                </button>
-              )}
+              <button
+                type="button"
+                className="zs-btn zs-btn--secondary"
+                onClick={() => {
+                  zombieAudio.unlock();
+                  zombieAudio.playTap();
+                  startLevel(activeCfg.level);
+                  zombieAudio.startMusic();
+                }}
+              >
+                Restart Level
+              </button>
 
               <div className="zs-toggle-row">
                 <span>Sound Effects</span>
@@ -1020,22 +979,36 @@ export default function ZombieSurvivalGame() {
                 </span>
               </div>
             </div>
+            {nextLevelBuilt && (
+              <button
+                type="button"
+                className="zs-btn zs-btn--primary"
+                onClick={() => {
+                  zombieAudio.playTap();
+                  startLevel(activeCfg.level + 1);
+                  zombieAudio.startMusic();
+                }}
+              >
+                Next
+              </button>
+            )}
             <button
               type="button"
-              className="zs-btn zs-btn--primary"
-              onClick={() => startLevel(activeCfg.level)}
+              className={`zs-btn ${nextLevelBuilt ? 'zs-btn--secondary' : 'zs-btn--primary'}`}
+              onClick={() => {
+                zombieAudio.playTap();
+                startLevel(activeCfg.level);
+                zombieAudio.startMusic();
+              }}
             >
-              Replay Level
+              Replay
             </button>
             <button
               type="button"
               className="zs-btn zs-btn--secondary"
-              onClick={() => {
-                zombieAudio.playTap();
-                setPhase('levels');
-              }}
+              onClick={performExit}
             >
-              Level Select
+              Exit
             </button>
           </div>
         </div>
@@ -1060,19 +1033,20 @@ export default function ZombieSurvivalGame() {
             <button
               type="button"
               className="zs-btn zs-btn--primary"
-              onClick={() => startLevel(activeCfg.level)}
+              onClick={() => {
+                zombieAudio.playTap();
+                startLevel(activeCfg.level);
+                zombieAudio.startMusic();
+              }}
             >
               Retry
             </button>
             <button
               type="button"
               className="zs-btn zs-btn--secondary"
-              onClick={() => {
-                zombieAudio.playTap();
-                setPhase('levels');
-              }}
+              onClick={performExit}
             >
-              Level Select
+              Exit
             </button>
           </div>
         </div>
