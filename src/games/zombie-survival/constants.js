@@ -1,19 +1,21 @@
-// Core physics, camera, zombie, and level tuning for Zombie Survival.
+// Core physics, camera, health, zombie, and level tuning for Zombie Survival.
 // Logical vertical viewport height = 300px so a 54px hero is ~18% of screen height.
 
 export const LOGICAL_HEIGHT = 300;
 export const LOGICAL_VIEW_WIDTH_MIN = 534;
 
 export const PHYSICS = {
-  runSpeed: 170, // px/sec (requested responsive run feel)
+  runSpeed: 170, // px/sec (keep unchanged)
   boostRunSpeed: 245, // px/sec during 4s Speed Boost power-up
   speedBoostDurationSec: 4.0,
   crouchSpeed: 92, // px/sec
-  runAccel: 14, // snappy acceleration
-  runDecel: 18, // crisp stopping without ice slide
-  gravity: 1400, // px/sec^2
-  jumpSpeed: 520, // px/sec (peak ~96.5px, clears 70px step-up & 100px gap easily)
-  jumpCutMultiplier: 0.52, // variable jump height on early release
+  runAccel: 14,
+  runDecel: 18,
+  gravity: 1190, // reduced 15% from 1400 -> first jump peak ~113.6px
+  jumpSpeed: 520, // px/sec
+  doubleJumpSpeed: 450, // px/sec second jump in air
+  doubleJumpFlipSec: 0.45, // 360-degree visual backflip duration
+  jumpCutMultiplier: 0.52,
   maxFallSpeed: 760,
   coyoteTimeSec: 0.1,
   jumpBufferSec: 0.1,
@@ -24,12 +26,18 @@ export const PHYSICS = {
   playerStandH: 48,
   playerCrouchH: 28,
   playerRenderH: 54, // 54 / 300 = 18% of screen height
+  // Health & damage tuning
+  maxHp: 200,
+  pitDamage: 50,
+  medkitHeal: 60,
+  invulnDurationSec: 1.2,
+  hitFlashDurationSec: 0.3,
 };
 
 export const ZOMBIE_CONFIG = {
-  walker: { w: 26, h: 48, renderH: 54, speedMult: 1.0 },
-  crawler: { w: 30, h: 30, renderH: 38, speedMult: 1.05 },
-  tall: { w: 24, h: 58, renderH: 66, speedMult: 0.96 },
+  walker: { w: 26, h: 48, renderH: 54, speed: 80, damage: 30 },
+  crawler: { w: 30, h: 30, renderH: 38, speed: 70, damage: 25 },
+  tall: { w: 24, h: 58, renderH: 66, speed: 95, damage: 40 },
 };
 
 // Starting difficulty table — kept in one central config file for tuning.
@@ -41,7 +49,7 @@ export const LEVEL_CONFIGS = [
     difficulty: 1.0,
     length: 3600,
     timeSec: 45,
-    zombieSpeed: 76,
+    zombieSpeed: 80,
     hazards: 5,
   },
   {
@@ -50,8 +58,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Crouch under fences and push the crate.',
     difficulty: 1.1,
     length: 3900,
-    timeSec: 46,
-    zombieSpeed: 80,
+    timeSec: 48,
+    zombieSpeed: 84,
     hazards: 6,
   },
   {
@@ -60,8 +68,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Leave a crate on the pressure plate.',
     difficulty: 1.21,
     length: 4200,
-    timeSec: 48,
-    zombieSpeed: 84,
+    timeSec: 52,
+    zombieSpeed: 88,
     hazards: 6,
   },
   {
@@ -70,8 +78,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Watch the cracks before planks fall.',
     difficulty: 1.33,
     length: 4500,
-    timeSec: 49,
-    zombieSpeed: 88,
+    timeSec: 55,
+    zombieSpeed: 93,
     hazards: 7,
   },
   {
@@ -80,8 +88,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Pull the three levers matching the grave symbols.',
     difficulty: 1.46,
     length: 4800,
-    timeSec: 51,
-    zombieSpeed: 92,
+    timeSec: 58,
+    zombieSpeed: 97,
     hazards: 7,
   },
   {
@@ -90,8 +98,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Use floating logs and crates across deep mud.',
     difficulty: 1.61,
     length: 5100,
-    timeSec: 52,
-    zombieSpeed: 96,
+    timeSec: 62,
+    zombieSpeed: 102,
     hazards: 8,
   },
   {
@@ -100,8 +108,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Flip the switch to move platforms past crushers.',
     difficulty: 1.77,
     length: 5400,
-    timeSec: 54,
-    zombieSpeed: 101,
+    timeSec: 65,
+    zombieSpeed: 107,
     hazards: 9,
   },
   {
@@ -110,8 +118,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Follow the painted wall colour symbols by torchlight.',
     difficulty: 1.95,
     length: 5700,
-    timeSec: 55,
-    zombieSpeed: 106,
+    timeSec: 68,
+    zombieSpeed: 113,
     hazards: 10,
   },
   {
@@ -120,8 +128,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Drop the gate behind you and reach the lift lever.',
     difficulty: 2.14,
     length: 6000,
-    timeSec: 57,
-    zombieSpeed: 112,
+    timeSec: 72,
+    zombieSpeed: 118,
     hazards: 11,
   },
   {
@@ -130,8 +138,8 @@ export const LEVEL_CONFIGS = [
     subtitle: 'Race across the collapsing bridge to the rescue gate.',
     difficulty: 2.36,
     length: 6400,
-    timeSec: 60,
-    zombieSpeed: 118,
+    timeSec: 80,
+    zombieSpeed: 124,
     hazards: 12,
   },
 ];

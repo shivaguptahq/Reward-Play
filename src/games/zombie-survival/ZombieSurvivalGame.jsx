@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTelegramBackButton } from '../../hooks/useTelegramBackButton.js';
 import { startGameSession } from '../../services/gamePlatformClient.js';
-import { LEVEL_CONFIGS, LOGICAL_HEIGHT } from './constants.js';
+import { LEVEL_CONFIGS, LOGICAL_HEIGHT, PHYSICS } from './constants.js';
 import { getLatestPlayableLevel, isLevelBuilt } from './levels.js';
 import {
   loadZombieSave,
@@ -61,6 +61,8 @@ export default function ZombieSurvivalGame() {
   const [saveData, setSaveData] = useState(() => loadZombieSave());
   const [currentLevelIdx, setCurrentLevelIdx] = useState(0);
   const [hudState, setHudState] = useState({
+    hp: PHYSICS.maxHp,
+    maxHp: PHYSICS.maxHp,
     timeLeftSec: LEVEL_CONFIGS[0].timeSec,
     playerPct: 0,
     zombiePct: 0,
@@ -162,6 +164,8 @@ export default function ZombieSurvivalGame() {
       enterLandscapeFullscreen();
       setCurrentLevelIdx(idx);
       setHudState({
+        hp: sim.hp,
+        maxHp: sim.maxHp,
         timeLeftSec: cfg.timeSec,
         playerPct: 0,
         zombiePct: 0,
@@ -428,15 +432,18 @@ export default function ZombieSurvivalGame() {
         while (sim.events.length > 0) {
           const ev = sim.events.shift();
           if (ev.type === 'jump') zombieAudio.playJump();
+          else if (ev.type === 'double_jump') zombieAudio.playDoubleJump();
           else if (ev.type === 'land') zombieAudio.playLand();
           else if (ev.type === 'footstep') zombieAudio.playFootstep();
           else if (ev.type === 'pickup_lantern') zombieAudio.playPickupLantern();
+          else if (ev.type === 'medkit') zombieAudio.playMedkit();
           else if (ev.type === 'pickup_power' || ev.type === 'pickup_key') zombieAudio.playPickupPower();
           else if (ev.type === 'crumble') zombieAudio.playCrumble();
           else if (ev.type === 'lever') zombieAudio.playLever();
           else if (ev.type === 'gate') zombieAudio.playGate();
           else if (ev.type === 'shield_break') zombieAudio.playShieldBreak();
-          else if (ev.type === 'groan') zombieAudio.playGroan(ev.proximity);
+          else if (ev.type === 'hit_grunt') zombieAudio.playHitGrunt(ev.zombieKind);
+          else if (ev.type === 'groan') zombieAudio.playGroan(ev.proximity, ev.zombieKind);
           else if (ev.type === 'heartbeat') zombieAudio.playHeartbeat(ev.proximity);
           else if (ev.type === 'tick') zombieAudio.playTick();
           else if (ev.type === 'caught') zombieAudio.playCaught();
@@ -470,6 +477,7 @@ export default function ZombieSurvivalGame() {
           });
           setHudState((prev) => ({
             ...prev,
+            hp: sim.hp,
             timeLeftSec: Math.ceil(sim.timeLeftSec),
             playerPct: 100,
             lanterns: sim.lanternsCollected,
@@ -480,6 +488,7 @@ export default function ZombieSurvivalGame() {
           clearAllInputs(inputRef.current);
           setJoyKnob({ x: 0, y: 0 });
           setJumpActive(false);
+          setHudState((prev) => ({ ...prev, hp: sim.hp }));
           setOutcomeInfo({
             stars: 0,
             loseReason: sim.loseReason,
@@ -501,6 +510,8 @@ export default function ZombieSurvivalGame() {
             }
             const zPct = ((leadZ - sim.level.spawn.x) / span) * 100;
             setHudState({
+              hp: sim.hp,
+              maxHp: sim.maxHp,
               timeLeftSec: Math.ceil(sim.timeLeftSec),
               playerPct: Math.min(100, Math.max(0, pPct)),
               zombiePct: Math.min(100, Math.max(0, zPct)),
@@ -531,10 +542,10 @@ export default function ZombieSurvivalGame() {
     };
   }, [currentLevelIdx, phase, saveData.tutorialSeen]);
 
-  // Virtual Joystick pointer handlers
+  // Virtual Joystick pointer handlers (15% larger touch radius: 36 * 1.15 = 41)
   const updateJoystickFromEvent = (e) => {
     const inp = inputRef.current;
-    const maxRadius = 36;
+    const maxRadius = 41;
     const rawDx = e.clientX - inp.joyOriginX;
     const rawDy = e.clientY - inp.joyOriginY;
     const dist = Math.hypot(rawDx, rawDy) || 1;
@@ -544,7 +555,7 @@ export default function ZombieSurvivalGame() {
     inp.joyDx = nx;
     inp.joyDy = ny;
     recomputeInputAxes(inp);
-    setJoyKnob({ x: nx * 24, y: ny * 24 });
+    setJoyKnob({ x: nx * 28, y: ny * 28 });
   };
 
   const onJoyPointerDown = (e) => {
@@ -699,34 +710,59 @@ export default function ZombieSurvivalGame() {
             </div>
           )}
 
-          {/* HUD: Top-left Level+Time (+powerups) | Top-centre Progress | Top-right Lanterns + Settings Gear */}
+          {/* HUD: Top-left Health + Level/Time (+powerups) | Top-centre Progress | Top-right Lanterns + Settings Gear */}
           <div className="zs-hud">
             <div className="zs-hud-left">
-              <div className="zs-hud-pill tabular">
+              <div className="zs-hud-left-row">
+                <div
+                  className={`zs-hp-bar ${
+                    hudState.hp / hudState.maxHp < 0.25 ? 'zs-hp-bar--pulse' : ''
+                  }`}
+                  aria-label={`Health ${hudState.hp} of ${hudState.maxHp}`}
+                >
+                  <div
+                    className={`zs-hp-fill ${
+                      hudState.hp / hudState.maxHp > 0.5
+                        ? 'zs-hp-fill--green'
+                        : hudState.hp / hudState.maxHp >= 0.25
+                        ? 'zs-hp-fill--orange'
+                        : 'zs-hp-fill--red'
+                    }`}
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (hudState.hp / hudState.maxHp) * 100))}%`,
+                    }}
+                  />
+                  <span className="zs-hp-text tabular">
+                    {hudState.hp} / {hudState.maxHp}
+                  </span>
+                </div>
+
+                {hudState.hasShield && (
+                  <div className="zs-power-chip zs-power-chip--shield" title="Shield active">
+                    <img src={getAssetUrl('ui/shield.png')} alt="" className="zs-icon-xs" />
+                  </div>
+                )}
+
+                {hudState.speedLeft > 0 && (
+                  <div className="zs-power-chip zs-power-chip--speed tabular" title="Speed boost">
+                    <img src={getAssetUrl('ui/flask_full.png')} alt="" className="zs-icon-xs" />
+                    <span>{hudState.speedLeft.toFixed(1)}s</span>
+                  </div>
+                )}
+
+                {hudState.hasKey && (
+                  <div className="zs-power-chip zs-power-chip--key" title="Shortcut key collected">
+                    <img src={getAssetUrl('tiles/key_yellow.png')} alt="" className="zs-icon-xs" />
+                  </div>
+                )}
+              </div>
+
+              <div className="zs-hud-pill zs-hud-meta tabular">
                 <span className="zs-hud-lv">LV {activeCfg.level}</span>
                 <span className={hudState.timeLeftSec <= 10 ? 'zs-hud-time--low' : ''}>
                   {formatTimer(hudState.timeLeftSec)}
                 </span>
               </div>
-
-              {hudState.hasShield && (
-                <div className="zs-power-chip zs-power-chip--shield" title="Shield active">
-                  <img src={getAssetUrl('ui/shield.png')} alt="" className="zs-icon-xs" />
-                </div>
-              )}
-
-              {hudState.speedLeft > 0 && (
-                <div className="zs-power-chip zs-power-chip--speed tabular" title="Speed boost">
-                  <img src={getAssetUrl('ui/flask_full.png')} alt="" className="zs-icon-xs" />
-                  <span>{hudState.speedLeft.toFixed(1)}s</span>
-                </div>
-              )}
-
-              {hudState.hasKey && (
-                <div className="zs-power-chip zs-power-chip--key" title="Shortcut key collected">
-                  <img src={getAssetUrl('tiles/key_yellow.png')} alt="" className="zs-icon-xs" />
-                </div>
-              )}
             </div>
 
             <div className="zs-progress-bar" aria-label="Escape progress">

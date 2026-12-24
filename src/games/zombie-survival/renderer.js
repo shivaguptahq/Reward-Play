@@ -1,6 +1,6 @@
 // 2D Sprite & Tile Canvas Renderer for Zombie Survival (100% CC0 Kenney sprites & parallax horror night).
 
-import { LOGICAL_HEIGHT } from './constants.js';
+import { LOGICAL_HEIGHT, PHYSICS } from './constants.js';
 import { getImage } from './sprites.js';
 
 const STAR_FIELD = Array.from({ length: 34 }, (_, i) => ({
@@ -50,7 +50,6 @@ function drawTiledGround(ctx, p) {
         const sw = Math.max(1, Math.round((wClip / tile) * img.width));
         ctx.drawImage(img, 0, 0, sw, img.height, dx, dy, wClip, tile);
       } else if (isRight && wClip < tile) {
-        // Align right cap neatly to right edge of platform
         ctx.drawImage(img, p.x + p.w - tile, dy, tile, tile);
       } else {
         ctx.drawImage(img, dx, dy, tile, tile);
@@ -95,7 +94,6 @@ function drawTiledPlank(ctx, x, y, w, h, isCrumble, shakeOffsetX, shakeTimer) {
     }
   }
 
-  // Visual warning fracture cues & ember edge on crumbling planks
   if (isCrumble) {
     ctx.strokeStyle = shakeTimer > 0 ? '#FCA5A5' : 'rgba(15, 23, 42, 0.55)';
     ctx.lineWidth = shakeTimer > 0 ? 1.8 : 1.2;
@@ -185,6 +183,7 @@ function drawCollectibles(ctx, level, camX, viewWidth, tSec) {
   const lanternImg = getImage(torchFrame);
   const speedImg = getImage('items/pickup_speed.png');
   const shieldImg = getImage('items/pickup_shield.png');
+  const medkitImg = getImage('items/pickup_medkit.png');
   const keyImg = getImage('tiles/key_yellow.png');
 
   for (const item of level.collectibles || []) {
@@ -221,6 +220,15 @@ function drawCollectibles(ctx, level, camX, viewWidth, tSec) {
       ctx.arc(item.x, cy, 24, 0, Math.PI * 2);
       ctx.fill();
       if (shieldImg) ctx.drawImage(shieldImg, item.x - 14, cy - 14, 28, 28);
+    } else if (item.type === 'medkit') {
+      const halo = ctx.createRadialGradient(item.x, cy, 3, item.x, cy, 25);
+      halo.addColorStop(0, 'rgba(74, 222, 128, 0.58)');
+      halo.addColorStop(1, 'rgba(74, 222, 128, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(item.x, cy, 25, 0, Math.PI * 2);
+      ctx.fill();
+      if (medkitImg) ctx.drawImage(medkitImg, item.x - 14, cy - 14, 28, 28);
     } else if (item.type === 'key') {
       const halo = ctx.createRadialGradient(item.x, cy, 3, item.x, cy, 26);
       halo.addColorStop(0, 'rgba(250, 204, 21, 0.62)');
@@ -275,16 +283,14 @@ function drawHero(ctx, sim, tSec) {
   const img = getImage(pickHeroSpriteKey(sim, tSec));
   if (!img) return;
 
-  // Flicker during brief post-shield invulnerability
+  // 1.2s invulnerability blinking & red flicker right after hit
   if (sim.invulnLeftSec > 0 && Math.floor(tSec * 16) % 2 === 0) {
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = 0.42;
   }
 
-  // Normalized hero PNGs are 96x120 (ratio 0.8) with soles resting at bottom pixel!
   const drawH = p.crouching ? 44 : 54;
   const drawW = (img.width / img.height) * drawH;
 
-  // Speed-boost golden-orange trail
   if (sim.speedBoostLeftSec > 0 && Math.abs(p.vx) > 60) {
     ctx.save();
     ctx.globalAlpha = 0.25;
@@ -295,13 +301,33 @@ function drawHero(ctx, sim, tSec) {
   }
 
   ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.scale(p.facing || 1, 1);
-  ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+  if (p.flipTimer > 0) {
+    // Visual-only 360-degree backflip around hero torso center (hitbox does NOT rotate)
+    const progress = 1 - p.flipTimer / PHYSICS.doubleJumpFlipSec;
+    const angle = -(p.facing || 1) * progress * Math.PI * 2;
+    ctx.translate(p.x, p.y - drawH * 0.5);
+    ctx.rotate(angle);
+    ctx.scale(p.facing || 1, 1);
+    ctx.drawImage(img, -drawW / 2, -drawH * 0.5, drawW, drawH);
+  } else {
+    ctx.translate(p.x, p.y);
+    ctx.scale(p.facing || 1, 1);
+    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+  }
   ctx.restore();
+
+  // Brief soft red hit flicker silhouette highlight
+  if (sim.hitFlashLeftSec > 0 && Math.floor(tSec * 22) % 2 === 0) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - drawH * 0.48, drawW * 0.44, drawH * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   ctx.globalAlpha = 1;
 
-  // Active Shield soft aura ring
   if (sim.hasShield) {
     const pulse = 0.5 + 0.5 * Math.sin(tSec * 5);
     ctx.save();
@@ -344,7 +370,6 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   const tSec = nowMs / 1000;
   const { level, camX, camY } = sim;
 
-  // Screen shake offset
   const shakeX = sim.screenShake > 0.1 ? (Math.random() - 0.5) * sim.screenShake * 2 : 0;
   const shakeY = sim.screenShake > 0.1 ? (Math.random() - 0.5) * sim.screenShake * 1.4 : 0;
 
@@ -356,7 +381,6 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, viewWidth, LOGICAL_HEIGHT);
 
-  // Twinkling background stars
   for (const s of STAR_FIELD) {
     const alpha = 0.25 + 0.35 * Math.sin(tSec * 2.1 + s.phase);
     ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
@@ -365,31 +389,26 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
     ctx.fill();
   }
 
-  // Pale CC0 Kenney Moon
+  // Pale CC0 Moon
   const moonX = viewWidth * 0.78 - camX * 0.025;
-  const moonY = 56;
-  const moonGlow = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 72);
+  const moonY = 52;
+  const moonGlow = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 70);
   moonGlow.addColorStop(0, 'rgba(241, 245, 224, 0.28)');
   moonGlow.addColorStop(1, 'rgba(241, 245, 224, 0)');
   ctx.fillStyle = moonGlow;
   ctx.beginPath();
-  ctx.arc(moonX, moonY, 72, 0, Math.PI * 2);
+  ctx.arc(moonX, moonY, 70, 0, Math.PI * 2);
   ctx.fill();
 
   const moonImg = getImage('bg/moon_full.png');
-  if (moonImg) {
-    ctx.drawImage(moonImg, moonX - 28, moonY - 28, 56, 56);
-  }
+  if (moonImg) ctx.drawImage(moonImg, moonX - 27, moonY - 27, 54, 54);
 
-  // Drifting CC0 clouds
-  drawParallaxLayer(ctx, getImage('bg/clouds1.png'), camX * 0.06 + tSec * 6, 130, 62, viewWidth);
-  drawParallaxLayer(ctx, getImage('bg/clouds2.png'), camX * 0.1 + tSec * 4, 146, 54, viewWidth);
+  drawParallaxLayer(ctx, getImage('bg/clouds1.png'), camX * 0.06 + tSec * 6, 122, 60, viewWidth);
+  drawParallaxLayer(ctx, getImage('bg/clouds2.png'), camX * 0.1 + tSec * 4, 138, 52, viewWidth);
 
-  // Far & Mid CC0 Parallax Hills
-  drawParallaxLayer(ctx, getImage('bg/hills_far.png'), camX * 0.16, LOGICAL_HEIGHT - 64, 96, viewWidth);
-  drawParallaxLayer(ctx, getImage('bg/hills_mid.png'), camX * 0.28, LOGICAL_HEIGHT - 44, 84, viewWidth);
+  drawParallaxLayer(ctx, getImage('bg/hills_far.png'), camX * 0.16, LOGICAL_HEIGHT - 86, 94, viewWidth);
+  drawParallaxLayer(ctx, getImage('bg/hills_mid.png'), camX * 0.28, LOGICAL_HEIGHT - 68, 82, viewWidth);
 
-  // Midground Dead Trees & Ruined Houses (0.42x parallax)
   const tree1 = getImage('bg/dead_tree1.png');
   const tree2 = getImage('bg/dead_tree2.png');
   const houseTall = getImage('bg/house_tall.png');
@@ -397,35 +416,34 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   const midSpan = 210;
   const midStart = Math.floor((camX * 0.42) / midSpan) - 1;
   const midEnd = Math.ceil((camX * 0.42 + viewWidth) / midSpan) + 1;
-  const horizonY = level.floorY - camY * 0.4 - 6;
+  const horizonY = level.floorY - camY * 0.4 - 4;
 
   for (let i = midStart; i <= midEnd; i++) {
     const wx = i * midSpan - camX * 0.42;
     const mod = ((i % 4) + 4) % 4;
     if (mod === 0 && houseTall) {
-      ctx.drawImage(houseTall, wx, horizonY - 96, 62, 96);
+      ctx.drawImage(houseTall, wx, horizonY - 92, 60, 92);
     } else if (mod === 1 && tree1) {
-      ctx.drawImage(tree1, wx + 22, horizonY - 84, 54, 84);
+      ctx.drawImage(tree1, wx + 22, horizonY - 82, 52, 82);
     } else if (mod === 2 && houseShort) {
-      ctx.drawImage(houseShort, wx + 10, horizonY - 68, 66, 68);
+      ctx.drawImage(houseShort, wx + 10, horizonY - 64, 62, 64);
     } else if (tree2) {
-      ctx.drawImage(tree2, wx + 16, horizonY - 78, 52, 78);
+      ctx.drawImage(tree2, wx + 16, horizonY - 74, 50, 74);
     }
   }
 
-  // Subtle green-grey low fog band (keeps gameplay sharp!)
-  const fogGrad = ctx.createLinearGradient(0, horizonY - 26, 0, horizonY + 26);
+  const fogGrad = ctx.createLinearGradient(0, horizonY - 24, 0, horizonY + 24);
   fogGrad.addColorStop(0, 'rgba(71, 92, 90, 0)');
   fogGrad.addColorStop(0.55, 'rgba(71, 92, 90, 0.24)');
   fogGrad.addColorStop(1, 'rgba(71, 92, 90, 0.04)');
   ctx.fillStyle = fogGrad;
-  ctx.fillRect(0, horizonY - 26, viewWidth, 52);
+  ctx.fillRect(0, horizonY - 24, viewWidth, 48);
 
   // WORLD CAMERA SPACE
   ctx.save();
   ctx.translate(-camX + shakeX, -camY + shakeY);
 
-  // Moving platform dashed track hints
+  // Moving platform guides
   ctx.save();
   ctx.strokeStyle = 'rgba(203, 213, 225, 0.26)';
   ctx.lineWidth = 2;
@@ -446,7 +464,6 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   }
   ctx.restore();
 
-  // Platforms (modular tiled earth+grass, horizontal grass, wood planks, moving & crumbling planks)
   const grassL = getImage('tiles/terrain_grass_horizontal_left.png');
   const grassM = getImage('tiles/terrain_grass_horizontal_middle.png');
   const grassR = getImage('tiles/terrain_grass_horizontal_right.png');
@@ -481,7 +498,6 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   drawFinishFlag(ctx, level.finishX, level.floorY, tSec);
   drawCollectibles(ctx, level, camX, viewWidth, tSec);
 
-  // Zombies & Hero
   for (const z of sim.zombies) {
     if (z.x + 60 >= camX && z.x - 60 <= camX + viewWidth) {
       drawZombie(ctx, z, tSec);
@@ -489,7 +505,7 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   }
   drawHero(ctx, sim, tSec);
 
-  // Dust & pickup sparkle particles
+  // Particles
   for (const pt of sim.particles) {
     const a = Math.max(0, pt.life / pt.maxLife);
     ctx.globalAlpha = a;
@@ -500,12 +516,25 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   }
   ctx.globalAlpha = 1;
 
+  // Floating "+60", "-30", "-50", "BLOCKED" text
+  ctx.font = '900 13px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  for (const ft of sim.floatingTexts || []) {
+    const a = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.6)));
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#070B1E';
+    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.globalAlpha = 1;
+
   ctx.restore();
 
-  // Foreground dark grass silhouette strip at the very bottom (keeps gameplay floor clear)
-  drawParallaxLayer(ctx, getImage('bg/fg_grass1.png'), camX * 1.18, LOGICAL_HEIGHT + 2, 26, viewWidth);
+  // Foreground dark grass silhouette strip at very bottom
+  drawParallaxLayer(ctx, getImage('bg/fg_grass1.png'), camX * 1.18, LOGICAL_HEIGHT + 2, 24, viewWidth);
 
-  // Left-edge danger glow when zombies chase off-screen close behind
+  // Left-edge proximity danger glow
   if (sim.leftDangerGlow > 0.02) {
     const pulse = 0.72 + 0.28 * Math.sin(tSec * 9);
     const edge = ctx.createLinearGradient(0, 0, 56, 0);
@@ -513,5 +542,22 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
     edge.addColorStop(1, 'rgba(220, 38, 38, 0)');
     ctx.fillStyle = edge;
     ctx.fillRect(0, 0, 56, LOGICAL_HEIGHT);
+  }
+
+  // Soft 0.3s red flash around all screen edges on hit
+  if (sim.hitFlashLeftSec > 0) {
+    const a = (sim.hitFlashLeftSec / PHYSICS.hitFlashDurationSec) * 0.42;
+    const rad = ctx.createRadialGradient(
+      viewWidth / 2,
+      LOGICAL_HEIGHT / 2,
+      LOGICAL_HEIGHT * 0.25,
+      viewWidth / 2,
+      LOGICAL_HEIGHT / 2,
+      viewWidth * 0.62
+    );
+    rad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    rad.addColorStop(1, `rgba(239, 68, 68, ${a.toFixed(2)})`);
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, viewWidth, LOGICAL_HEIGHT);
   }
 }

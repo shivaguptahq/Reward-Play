@@ -1,5 +1,5 @@
 // Deterministic AABB collision & platformer movement solver for Zombie Survival.
-// Supports smooth moving platform riding (zero sliding/shaking), crumbling planks, coyote time, and jump buffering.
+// Supports smooth moving platform riding, crumbling planks, coyote time, jump buffering, and double jump with backflip.
 
 import { PHYSICS } from './constants.js';
 
@@ -122,7 +122,6 @@ export function stepDynamicPlatforms(level, player, elapsedSec, dt) {
     }
   }
 
-  // Carry grounded player seamlessly with their supporting moving platform (zero sliding / zero shake)
   if (player.grounded && player.groundedOnId) {
     const plat = byId.get(player.groundedOnId);
     if (plat) {
@@ -146,16 +145,23 @@ function canStandUp(player, solids) {
 }
 
 export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = false) {
-  const events = { jumped: false, landed: false, footstep: false, hardLand: false };
+  const events = { jumped: false, doubleJumped: false, landed: false, footstep: false, hardLand: false };
   const solids = getSolidRects(level);
+
+  // Backflip visual timer
+  if (player.flipTimer > 0) {
+    player.flipTimer = Math.max(0, player.flipTimer - dt);
+  }
 
   // Coyote timer & Jump buffer
   if (player.grounded) {
     player.coyoteTimer = PHYSICS.coyoteTimeSec;
+    player.hasDoubleJump = true;
   } else {
     player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
   }
 
+  const freshJumpTap = Boolean(input.jumpPressedBuffer);
   if (input.jumpPressedBuffer) {
     player.jumpBufferTimer = PHYSICS.jumpBufferSec;
     input.jumpPressedBuffer = false;
@@ -163,14 +169,14 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
   }
 
-  // Crouch state (stay crouched if ceiling blocks standing)
+  // Crouch state
   if (input.crouch && player.grounded) {
     player.crouching = true;
   } else if (canStandUp(player, solids)) {
     player.crouching = false;
   }
 
-  // Horizontal movement (170 px/s base, snappy accel & crisp stop)
+  // Horizontal movement (170 px/s base)
   const baseRun = speedBoostActive ? PHYSICS.boostRunSpeed : PHYSICS.runSpeed;
   const moveSpeed = player.crouching ? PHYSICS.crouchSpeed : baseRun;
   const rawMove = input.moveX || 0;
@@ -188,7 +194,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.facing = player.vx > 0 ? 1 : -1;
   }
 
-  // Jump execution (coyote + buffered jump)
+  // Jump execution: ground/coyote jump first, else single mid-air double jump with backflip
   if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
     player.vy = -PHYSICS.jumpSpeed;
     player.grounded = false;
@@ -196,7 +202,15 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     player.crouching = false;
+    player.flipTimer = 0;
     events.jumped = true;
+  } else if (freshJumpTap && !player.grounded && player.coyoteTimer <= 0 && player.hasDoubleJump) {
+    player.vy = -PHYSICS.doubleJumpSpeed;
+    player.hasDoubleJump = false;
+    player.jumpBufferTimer = 0;
+    player.crouching = false;
+    player.flipTimer = PHYSICS.doubleJumpFlipSec;
+    events.doubleJumped = true;
   }
 
   // Variable jump height when Jump released early while rising
@@ -204,7 +218,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.vy *= Math.pow(PHYSICS.jumpCutMultiplier, dt * 15);
   }
 
-  // Gravity
+  // Gravity (1190)
   player.vy = Math.min(PHYSICS.maxFallSpeed, player.vy + PHYSICS.gravity * dt);
 
   // Move X + resolve horizontal collisions
@@ -251,7 +265,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     }
   }
 
-  // Trigger crumbling plank shake if hero is standing on it
+  // Trigger crumbling plank shake if hero stands on it
   if (player.grounded && player.groundedOnId) {
     const stoodPlat = (level.platforms || []).find((pl) => pl.id === player.groundedOnId);
     if (stoodPlat && stoodPlat.kind === 'crumble' && stoodPlat.crumbleState === 'solid') {
@@ -260,13 +274,18 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     }
   }
 
+  if (player.grounded) {
+    player.hasDoubleJump = true;
+    player.flipTimer = 0;
+  }
+
   if (!prevGrounded && player.grounded && prevVy > 130) {
     events.landed = true;
     events.hardLand = prevVy > 460;
     player.landSquashTimer = 0.14;
   }
 
-  // Trigger buffered jump immediately on landing frame
+  // Buffered landing jump (first jump resets cleanly on touchdown)
   if (player.grounded && player.jumpBufferTimer > 0) {
     player.vy = -PHYSICS.jumpSpeed;
     player.grounded = false;
@@ -274,6 +293,8 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     player.crouching = false;
+    player.flipTimer = 0;
+    player.hasDoubleJump = true;
     events.jumped = true;
   }
 
@@ -281,7 +302,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.landSquashTimer = Math.max(0, player.landSquashTimer - dt);
   }
 
-  // Resolve visual hero state for crisp sprite animation selection
+  // Resolve visual hero state
   if (!player.grounded) {
     player.animState = player.vy < 0 ? 'jump' : 'fall';
   } else if (player.crouching) {
@@ -296,7 +317,6 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.animState = 'idle';
   }
 
-  // Footstep animation accumulator
   if (player.grounded && Math.abs(player.vx) > 26) {
     const speedNorm = Math.abs(player.vx) / PHYSICS.runSpeed;
     player.animTime += dt * speedNorm;

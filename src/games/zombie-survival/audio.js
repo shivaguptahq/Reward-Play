@@ -1,5 +1,5 @@
-// Hybrid Web Audio API controller combining CC0 Kenney .ogg SFX + synthesized groans, heartbeat & night ambience.
-// Starts strictly after user gesture; pauses/stops cleanly on pause, portrait lock, hidden tab, or exit.
+// Hybrid Web Audio API controller combining CC0 Kenney .ogg SFX + double-jump whoosh, medkit heal, hero grunt, zombie groans & night ambience.
+// Respects Sound Effects, Music & Vibration toggles cleanly; starts only after user interaction.
 
 import { getSfxUrls } from './sprites.js';
 
@@ -103,7 +103,37 @@ class ZombieAudioEngine {
       osc.start(now);
       osc.stop(now + duration + 0.01);
     } catch {
-      // ignore WebAudio errors
+      // ignore
+    }
+  }
+
+  playWhoosh() {
+    if (!this.settings.soundEffects) return;
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      const now = ctx.currentTime;
+      const len = Math.floor(ctx.sampleRate * 0.2);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(420, now);
+      filter.frequency.exponentialRampToValueAtTime(1400, now + 0.18);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(ctx.destination);
+      src.start(now);
+    } catch {
+      this.playTone({ freq: 340, freqEnd: 680, duration: 0.15, type: 'sine', gain: 0.07 });
     }
   }
 
@@ -118,6 +148,12 @@ class ZombieAudioEngine {
     if (!this.playSample('jump', 0.22, 1.02)) {
       this.playTone({ freq: 240, freqEnd: 460, duration: 0.11, type: 'triangle', gain: 0.075 });
     }
+  }
+
+  playDoubleJump() {
+    this.vibrate(12);
+    this.playWhoosh();
+    this.playSample('jump', 0.18, 1.24);
   }
 
   playLand() {
@@ -135,6 +171,13 @@ class ZombieAudioEngine {
   playPickupLantern() {
     if (!this.playSample('coin', 0.24, 1.06)) {
       this.playTone({ freq: 580, freqEnd: 880, duration: 0.1, type: 'sine', gain: 0.06 });
+    }
+  }
+
+  playMedkit() {
+    this.vibrate(16);
+    if (!this.playSample('magic', 0.26, 1.18)) {
+      this.playTone({ freq: 523.25, freqEnd: 783.99, duration: 0.18, type: 'sine', gain: 0.075 });
     }
   }
 
@@ -167,16 +210,41 @@ class ZombieAudioEngine {
   }
 
   playShieldBreak() {
-    this.vibrate(32);
-    if (!this.playSample('hurt', 0.24, 1.15)) {
-      this.playTone({ freq: 320, freqEnd: 120, duration: 0.18, type: 'sawtooth', gain: 0.065 });
+    this.vibrate(30);
+    if (!this.playSample('bump', 0.26, 1.18)) {
+      this.playTone({ freq: 360, freqEnd: 150, duration: 0.16, type: 'triangle', gain: 0.065 });
     }
   }
 
-  playGroan(proximity = 0.4) {
+  playHitGrunt(zombieKind = '') {
+    this.vibrate(32);
+    if (!this.playSample('hurt', 0.26, 1.02)) {
+      this.playTone({ freq: 210, freqEnd: 105, duration: 0.15, type: 'sawtooth', gain: 0.07 });
+    }
+    // Short hero grunt
+    this.playTone({ freq: 155, freqEnd: 92, duration: 0.11, type: 'triangle', gain: 0.06 });
+    if (zombieKind) {
+      this.playGroan(0.75, zombieKind);
+    }
+  }
+
+  playGroan(proximity = 0.4, kind = 'walker') {
     if (!this.settings.soundEffects) return;
     const vol = Math.max(0.02, Math.min(0.065, 0.02 + proximity * 0.045));
-    const base = 78 + Math.random() * 18;
+    const pitchMap = {
+      walker: 78,
+      crawler: 112,
+      runner: 98,
+      tall: 62,
+      brute: 48,
+      leaper: 106,
+      spitter: 92,
+      screamer: 145,
+      armoured: 54,
+      stalker: 88,
+      giant: 42,
+    };
+    const base = (pitchMap[kind] || 78) + Math.random() * 14;
     this.playTone({ freq: base, freqEnd: base * 0.72, duration: 0.34, type: 'sawtooth', gain: vol });
   }
 
@@ -191,7 +259,7 @@ class ZombieAudioEngine {
   }
 
   playCaught() {
-    this.vibrate(40);
+    this.vibrate(42);
     if (!this.playSample('hurt', 0.3, 0.85)) {
       this.playTone({ freq: 240, freqEnd: 95, duration: 0.28, type: 'sawtooth', gain: 0.075 });
     }
@@ -209,7 +277,6 @@ class ZombieAudioEngine {
     const ctx = this.unlock();
     if (!ctx) return;
     this.isPlayingMusic = true;
-    // Low tense minor pulse
     const notes = [110.0, 130.81, 123.47, 98.0, 110.0, 146.83, 130.81, 98.0];
     this.musicTimer = setInterval(() => {
       if (!this.settings.music || !this.ctx || this.ctx.state !== 'running') return;
@@ -232,7 +299,6 @@ class ZombieAudioEngine {
       }
     }, 520);
 
-    // Soft distant cricket chirp / night breeze texture
     this.ambienceTimer = setInterval(() => {
       if (!this.settings.music || !this.ctx || this.ctx.state !== 'running') return;
       if (Math.random() > 0.6) return;
