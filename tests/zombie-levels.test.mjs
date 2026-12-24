@@ -191,10 +191,20 @@ for (const lvlNum of [...BUILT_LEVELS].sort((a, b) => a - b)) {
   for (const col of result.level.collectibles || []) col.collected = true;
   for (const gr of result.level.graves || []) gr.state = 'done';
 
+  // Also check sink platforms & mud zones reset cleanly on fresh level
+  for (const pl of result.level.platforms || []) {
+    if (pl.kind === 'sink') pl.sinkOffset = 24;
+    if (pl.requiresSwitch) pl.activated = true;
+  }
+
   const fresh = createZombieSimulation(lvlNum);
   assert.equal(fresh.hp, 200, `Level ${lvlNum} retry must reset HP to 200`);
   assert.equal(fresh.timeLeftSec, cfg.timeSec, `Level ${lvlNum} retry must reset timer`);
   assert.equal(fresh.leverSeqIdx, 0, `Level ${lvlNum} retry must reset leverSeqIdx`);
+  for (const pl of fresh.level.platforms || []) {
+    if (pl.kind === 'sink') assert.equal(pl.sinkOffset || 0, 0, `Level ${lvlNum} sink ${pl.id} must reset`);
+    if (pl.requiresSwitch) assert.equal(Boolean(pl.activated), false, `Level ${lvlNum} switch plat ${pl.id} must reset`);
+  }
   for (const l of fresh.level.levers || []) {
     assert.equal(l.pulled, false, `Level ${lvlNum} lever ${l.id} must reset on retry`);
   }
@@ -207,7 +217,46 @@ for (const lvlNum of [...BUILT_LEVELS].sort((a, b) => a - b)) {
   for (const gr of fresh.level.graves || []) {
     assert.equal(gr.state, 'idle', `Level ${lvlNum} grave ${gr.id} must reset on retry`);
   }
-  console.log(
+console.log(
     `[OK] Level ${lvlNum} (${cfg.name}): completed in ${(cfg.timeSec - result.timeLeftSec).toFixed(1)}s, HP=${result.hp}/200, stars=${result.stars}, puzzle reset verified`
   );
+}
+
+// Explicit mechanic checks for ordered levers (L5), mud/sinking logs (L6), and switch lifts/crushers (L7)
+if (BUILT_LEVELS.has(5)) {
+  const s5 = createZombieSimulation(5);
+  const wrongLev = s5.level.levers.find((l) => l.orderIndex === 1);
+  s5.player.x = wrongLev.x;
+  s5.player.y = wrongLev.y;
+  stepZombieSimulation(s5, { moveX: 0, crouch: false, jumpHeld: false, jumpPressedBuffer: false }, 480, 0.05);
+  assert.equal(s5.leverSeqIdx, 0, 'Wrong order lever must reset sequence index');
+  assert.equal(wrongLev.pulled, false, 'Wrong order lever must remain unpulled');
+}
+
+if (BUILT_LEVELS.has(6)) {
+  const s6 = createZombieSimulation(6);
+  const mud = s6.level.mudZones[0];
+  s6.player.x = mud.x + mud.w / 2;
+  s6.player.y = s6.level.floorY;
+  stepZombieSimulation(s6, { moveX: 1, crouch: false, jumpHeld: false, jumpPressedBuffer: false }, 480, 0.05);
+  assert.equal(s6.player.inMud, true, 'Mud zone must flag player.inMud = true');
+
+  const log = s6.level.platforms.find((p) => p.kind === 'sink');
+  s6.player.x = log.x + log.w / 2;
+  s6.player.y = log.y;
+  s6.player.grounded = true;
+  s6.player.groundedOnId = log.id;
+  stepZombieSimulation(s6, { moveX: 0, crouch: false, jumpHeld: false, jumpPressedBuffer: false }, 480, 0.2);
+  assert.ok((log.sinkOffset || 0) > 1, 'Standing on swamp sink log must dip sinkOffset downward');
+}
+
+if (BUILT_LEVELS.has(7)) {
+  const s7 = createZombieSimulation(7);
+  const lift1 = s7.level.platforms.find((p) => p.id === 'l7_lift1');
+  const sw1 = s7.level.levers.find((l) => l.id === 'l7_sw1');
+  assert.equal(lift1.activated, false, 'Switch-activated factory lift starts dormant');
+  s7.player.x = sw1.x;
+  s7.player.y = sw1.y;
+  stepZombieSimulation(s7, { moveX: 0, crouch: false, jumpHeld: false, jumpPressedBuffer: false }, 480, 0.05);
+  assert.equal(lift1.activated, true, 'Pulling factory switch must activate target lift');
 }

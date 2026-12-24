@@ -4,10 +4,11 @@
 
 import { LEVEL_CONFIGS } from './constants.js';
 import { buildLevel2, buildLevel3, buildLevel4 } from './levelsData2to4.js';
+import { buildLevel5, buildLevel6, buildLevel7 } from './levelsData5to7.js';
 
 export const FLOOR_Y = 165;
 export const PIT_DEATH_Y = 278;
-export const BUILT_LEVELS = new Set([1, 2, 3, 4]);
+export const BUILT_LEVELS = new Set([1, 2, 3, 4, 5, 6, 7]);
 
 export function isLevelBuilt(levelNumber) {
   return BUILT_LEVELS.has(Number(levelNumber));
@@ -197,6 +198,9 @@ export function createLevelInstance(levelNumber) {
   if (lvl === 2) return buildLevel2(cfg, FLOOR_Y);
   if (lvl === 3) return buildLevel3(cfg, FLOOR_Y);
   if (lvl === 4) return buildLevel4(cfg, FLOOR_Y);
+  if (lvl === 5) return buildLevel5(cfg, FLOOR_Y);
+  if (lvl === 6) return buildLevel6(cfg, FLOOR_Y);
+  if (lvl === 7) return buildLevel7(cfg, FLOOR_Y);
   return {
     ...cfg,
     theme: 'graveyard',
