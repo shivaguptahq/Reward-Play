@@ -200,9 +200,8 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
   const events = { jumped: false, doubleJumped: false, landed: false, footstep: false, hardLand: false };
   const solids = getSolidRects(level);
 
-  // Backflip visual timer
-  if (player.flipTimer > 0) {
-    player.flipTimer = Math.max(0, player.flipTimer - dt);
+  if (player.doubleJumpTrailSec > 0) {
+    player.doubleJumpTrailSec = Math.max(0, player.doubleJumpTrailSec - dt);
   }
 
   // Coyote timer & Jump buffer
@@ -251,7 +250,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.facing = player.vx > 0 ? 1 : -1;
   }
 
-  // Jump execution: ground/coyote jump first, else single mid-air double jump with backflip
+  // Jump execution: ground/coyote jump first, else single mid-air double jump with upward spark boost
   if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
     player.vy = -PHYSICS.jumpSpeed;
     player.grounded = false;
@@ -259,14 +258,14 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     player.crouching = false;
-    player.flipTimer = 0;
+    player.doubleJumpTrailSec = 0;
     events.jumped = true;
   } else if (freshJumpTap && !player.grounded && player.coyoteTimer <= 0 && player.hasDoubleJump) {
     player.vy = -PHYSICS.doubleJumpSpeed;
     player.hasDoubleJump = false;
     player.jumpBufferTimer = 0;
     player.crouching = false;
-    player.flipTimer = PHYSICS.doubleJumpFlipSec;
+    player.doubleJumpTrailSec = 0.28;
     events.doubleJumped = true;
   }
 
@@ -348,7 +347,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
 
   if (player.grounded) {
     player.hasDoubleJump = true;
-    player.flipTimer = 0;
+    player.doubleJumpTrailSec = 0;
   }
 
   if (!prevGrounded && player.grounded && prevVy > 130) {
@@ -365,8 +364,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     player.crouching = false;
-    player.flipTimer = 0;
-    player.hasDoubleJump = true;
+    player.doubleJumpTrailSec = 0;
     events.jumped = true;
   }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTelegramBackButton } from '../../hooks/useTelegramBackButton.js';
 import { startGameSession } from '../../services/gamePlatformClient.js';
@@ -14,6 +14,7 @@ import {
 import {
   enterLandscapeFullscreen,
   isViewportLandscape,
+  readSafeViewportMetrics,
   restorePortraitAndViewport,
 } from './telegramDisplay.js';
 import {
@@ -87,6 +88,9 @@ export default function ZombieSurvivalGame() {
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const [jumpActive, setJumpActive] = useState(false);
 
+  const rootRef = useRef(null);
+  const joyRef = useRef(null);
+  const jumpRef = useRef(null);
   const canvasRef = useRef(null);
   const inputRef = useRef(createZombieInputState());
   const phaseRef = useRef(phase);
@@ -130,18 +134,108 @@ export default function ZombieSurvivalGame() {
     runAssetPreload(false);
   }, [runAssetPreload]);
 
-  // Viewport orientation listener
-  useEffect(() => {
-    const syncOrientation = () => {
-      setIsLandscape(isViewportLandscape());
-    };
-    window.addEventListener('resize', syncOrientation);
-    window.addEventListener('orientationchange', syncOrientation);
-    return () => {
-      window.removeEventListener('resize', syncOrientation);
-      window.removeEventListener('orientationchange', syncOrientation);
-    };
+  const recalculateLayout = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const m = readSafeViewportMetrics();
+    const s = root.style;
+    s.setProperty('--zs-vp-left', `${m.left}px`);
+    s.setProperty('--zs-vp-top', `${m.top}px`);
+    s.setProperty('--zs-vp-w', `${m.width}px`);
+    s.setProperty('--zs-vp-h', `${m.height}px`);
+    s.setProperty('--zs-safe-top', `${m.safeTop}px`);
+    s.setProperty('--zs-safe-right', `${m.safeRight}px`);
+    s.setProperty('--zs-safe-bottom', `${m.safeBottom}px`);
+    s.setProperty('--zs-safe-left', `${m.safeLeft}px`);
+    s.setProperty('--zs-joy-extra-y', '0px');
+    s.setProperty('--zs-jump-extra-y', '0px');
+    s.setProperty('--zs-jump-extra-x', '0px');
+
+    const safeMaxBottom = m.top + m.height - 10;
+    const safeMaxRight = m.left + m.width - 10;
+    const joyRect = joyRef.current?.getBoundingClientRect();
+    if (joyRect && joyRect.width > 0 && joyRect.bottom > safeMaxBottom) {
+      s.setProperty('--zs-joy-extra-y', `${Math.ceil(joyRect.bottom - safeMaxBottom)}px`);
+    }
+    const jumpRect = jumpRef.current?.getBoundingClientRect();
+    if (jumpRect && jumpRect.width > 0) {
+      if (jumpRect.bottom > safeMaxBottom) {
+        s.setProperty('--zs-jump-extra-y', `${Math.ceil(jumpRect.bottom - safeMaxBottom)}px`);
+      }
+      if (jumpRect.right > safeMaxRight) {
+        s.setProperty('--zs-jump-extra-x', `${Math.ceil(jumpRect.right - safeMaxRight)}px`);
+      }
+    }
   }, []);
+
+  // Measure & lock viewport/controls synchronously before first paint and on phase changes
+  useLayoutEffect(() => {
+    recalculateLayout();
+  }, [phase, recalculateLayout]);
+
+  // Viewport orientation, resize, fullscreen, visualViewport, and Telegram resume listeners
+  useEffect(() => {
+    let settleRaf = 0;
+    let settleTimer1 = 0;
+    let settleTimer2 = 0;
+
+    const syncOrientationAndControls = () => {
+      setIsLandscape(isViewportLandscape());
+      recalculateLayout();
+      if (settleRaf) cancelAnimationFrame(settleRaf);
+      clearTimeout(settleTimer1);
+      clearTimeout(settleTimer2);
+      settleRaf = requestAnimationFrame(() => recalculateLayout());
+      settleTimer1 = setTimeout(() => recalculateLayout(), 90);
+      settleTimer2 = setTimeout(() => recalculateLayout(), 280);
+    };
+
+    const onVisibilityResume = () => {
+      if (!document.hidden) {
+        syncOrientationAndControls();
+      }
+    };
+
+    window.addEventListener('resize', syncOrientationAndControls);
+    window.addEventListener('orientationchange', syncOrientationAndControls);
+    window.addEventListener('fullscreenchange', syncOrientationAndControls);
+    window.addEventListener('webkitfullscreenchange', syncOrientationAndControls);
+    window.addEventListener('focus', syncOrientationAndControls);
+    window.addEventListener('pageshow', syncOrientationAndControls);
+    document.addEventListener('visibilitychange', onVisibilityResume);
+
+    const vv = window.visualViewport;
+    if (vv) {
+      vv.addEventListener('resize', syncOrientationAndControls);
+      vv.addEventListener('scroll', syncOrientationAndControls);
+    }
+
+    const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : null;
+    const tgEvents = ['viewportChanged', 'fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged', 'activated'];
+    if (tg && typeof tg.onEvent === 'function') {
+      for (const ev of tgEvents) tg.onEvent(ev, syncOrientationAndControls);
+    }
+
+    return () => {
+      if (settleRaf) cancelAnimationFrame(settleRaf);
+      clearTimeout(settleTimer1);
+      clearTimeout(settleTimer2);
+      window.removeEventListener('resize', syncOrientationAndControls);
+      window.removeEventListener('orientationchange', syncOrientationAndControls);
+      window.removeEventListener('fullscreenchange', syncOrientationAndControls);
+      window.removeEventListener('webkitfullscreenchange', syncOrientationAndControls);
+      window.removeEventListener('focus', syncOrientationAndControls);
+      window.removeEventListener('pageshow', syncOrientationAndControls);
+      document.removeEventListener('visibilitychange', onVisibilityResume);
+      if (vv) {
+        vv.removeEventListener('resize', syncOrientationAndControls);
+        vv.removeEventListener('scroll', syncOrientationAndControls);
+      }
+      if (tg && typeof tg.offEvent === 'function') {
+        for (const ev of tgEvents) tg.offEvent(ev, syncOrientationAndControls);
+      }
+    };
+  }, [recalculateLayout]);
 
   // Clean unmount restoration
   useEffect(() => {
@@ -630,7 +724,7 @@ export default function ZombieSurvivalGame() {
       : '';
 
   return (
-    <div className="zs-root" onPointerDown={handleFirstUserGesture}>
+    <div ref={rootRef} className="zs-root" onPointerDown={handleFirstUserGesture}>
       {/* ROTATE SCREEN */}
       {phase === 'rotate' && (
         <div className="zs-rotate-screen zs-fade-in" role="status" aria-live="polite">
@@ -811,6 +905,7 @@ export default function ZombieSurvivalGame() {
           {/* Multi-touch Controls placed cleanly in lower ground zone below hero feet */}
           <div className="zs-controls-layer">
             <div
+              ref={joyRef}
               className="zs-joy-zone"
               role="application"
               aria-label="Move and crouch joystick"
@@ -826,6 +921,7 @@ export default function ZombieSurvivalGame() {
             </div>
 
             <button
+              ref={jumpRef}
               type="button"
               className={`zs-jump-btn ${jumpActive ? 'zs-jump-btn--active' : ''}`}
               aria-label="Jump"

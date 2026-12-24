@@ -32,8 +32,7 @@ globalThis.localStorage = createMemoryStorage();
   assert.equal(PHYSICS.runSpeed, 170);
   assert.equal(PHYSICS.gravity, 1190);
   assert.equal(PHYSICS.jumpSpeed, 520);
-  assert.equal(PHYSICS.doubleJumpSpeed, 450);
-  assert.equal(PHYSICS.doubleJumpFlipSec, 0.45);
+  assert.equal(PHYSICS.doubleJumpSpeed, 480);
   assert.equal(PHYSICS.maxHp, 200);
   assert.equal(PHYSICS.pitDamage, 50);
   assert.equal(PHYSICS.medkitHeal, 60);
@@ -54,7 +53,7 @@ globalThis.localStorage = createMemoryStorage();
   assert.equal(lvl1.collectibles.filter((c) => c.type === 'medkit').length, 2);
 }
 
-// 2. Coyote time, jump buffer, double jump (backflip, no triple jump, works off ledge)
+// 2. Coyote time, jump buffer, double jump (spark burst + trail, no backflip, no triple jump, works off ledge)
 {
   const sim = createZombieSimulation(1);
   const p = sim.player;
@@ -71,7 +70,8 @@ globalThis.localStorage = createMemoryStorage();
   const ev2 = stepPlayerPhysics(p, { moveX: 0, jumpHeld: true, jumpPressedBuffer: true, crouch: false }, sim.level, 1 / 60);
   assert.equal(ev2.doubleJumped, true, 'Second tap in air triggers double jump');
   assert.equal(p.hasDoubleJump, false, 'Extra jump consumed');
-  assert.equal(p.flipTimer, PHYSICS.doubleJumpFlipSec, 'Starts 0.45s backflip');
+  assert.ok(p.doubleJumpTrailSec > 0, 'Starts short double-jump spark trail');
+  assert.equal(p.flipTimer, undefined, 'Backflip rotation removed');
 
   // Attempt triple jump in air -> blocked!
   const ev3 = stepPlayerPhysics(p, { moveX: 0, jumpHeld: true, jumpPressedBuffer: true, crouch: false }, sim.level, 1 / 60);

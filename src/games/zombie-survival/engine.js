@@ -56,7 +56,7 @@ export function createZombieSimulation(levelNumber = 1, options = {}) {
     jumpBufferTimer: 0,
     landSquashTimer: 0,
     hasDoubleJump: true,
-    flipTimer: 0,
+    doubleJumpTrailSec: 0,
     animTime: 0,
     stepTimer: 0,
     animState: 'idle',
@@ -125,19 +125,22 @@ function spawnParticles(sim, count, x, y, color, speedMin, speedMax, life = 0.45
   }
 }
 
-function spawnDustRing(sim, x, y) {
-  const count = 12;
+function spawnDoubleJumpSparks(sim, x, y, facing = 1) {
+  const sparkColors = ['#FFFFFF', '#FEF08A', '#FBBF24', '#FF7A2F'];
+  const count = 16;
   for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
+    const spread = ((i / (count - 1)) - 0.5) * Math.PI * 0.9;
+    const speed = 55 + (i % 4) * 28;
     sim.particles.push({
-      x: x + Math.cos(a) * 10,
-      y: y - 4 + Math.sin(a) * 4,
-      vx: Math.cos(a) * 68,
-      vy: Math.sin(a) * 18,
-      life: 0.38,
-      maxLife: 0.38,
-      color: 'rgba(226, 232, 240, 0.92)',
-      size: 3.1,
+      x: x + Math.sin(spread) * 6,
+      y: y - 2,
+      vx: Math.sin(spread) * speed - facing * 18,
+      vy: Math.cos(spread) * speed * 0.85 + 24,
+      life: 0.34,
+      maxLife: 0.34,
+      color: sparkColors[i % sparkColors.length],
+      size: 2.9,
+      glow: true,
     });
   }
 }
@@ -498,7 +501,20 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
     }
     if (pEvents.doubleJumped) {
       sim.events.push({ type: 'double_jump' });
-      spawnDustRing(sim, sim.player.x, sim.player.y);
+      spawnDoubleJumpSparks(sim, sim.player.x, sim.player.y, sim.player.facing);
+    }
+    if (sim.player.doubleJumpTrailSec > 0 && !sim.player.grounded) {
+      sim.particles.push({
+        x: sim.player.x - sim.player.facing * 7 + (Math.random() - 0.5) * 6,
+        y: sim.player.y - 3 + Math.random() * 5,
+        vx: -sim.player.facing * (35 + Math.random() * 30),
+        vy: 35 + Math.random() * 45,
+        life: 0.22,
+        maxLife: 0.22,
+        color: Math.random() < 0.5 ? '#FEF08A' : '#FF7A2F',
+        size: 2.3,
+        glow: true,
+      });
     }
     if (pEvents.landed) {
       sim.events.push({ type: 'land' });
@@ -714,7 +730,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
         sim.player.vy = 0;
         sim.player.grounded = true;
         sim.player.groundedOnId = safe.groundedOnId || null;
-        sim.player.flipTimer = 0;
+        sim.player.doubleJumpTrailSec = 0;
         sim.player.hasDoubleJump = true;
         sim.invulnLeftSec = Math.max(sim.invulnLeftSec, PHYSICS.invulnDurationSec);
         spawnFloatingText(sim, safe.x, safe.y - 36, `-${PHYSICS.pitDamage}`, '#F87171');

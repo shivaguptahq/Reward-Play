@@ -1,5 +1,33 @@
 // Orientation, fullscreen, and Telegram WebApp viewport management with safe fallbacks.
 
+export function readSafeViewportMetrics() {
+  if (typeof window === 'undefined') {
+    return { left: 0, top: 0, width: 720, height: 360, safeTop: 0, safeRight: 0, safeBottom: 0, safeLeft: 0 };
+  }
+  const vv = window.visualViewport;
+  const tg = getTelegramWebApp();
+  const docEl = document.documentElement;
+
+  const rawW = vv?.width || window.innerWidth || docEl?.clientWidth || 720;
+  const vvH = vv?.height || window.innerHeight || docEl?.clientHeight || 360;
+  const tgH = typeof tg?.viewportHeight === 'number' && tg.viewportHeight > 200 ? tg.viewportHeight : vvH;
+  const rawH = Math.min(vvH, tgH);
+
+  const safe = tg?.safeAreaInset || {};
+  const csafe = tg?.contentSafeAreaInset || {};
+
+  return {
+    left: Math.max(0, Math.round(vv?.offsetLeft || 0)),
+    top: Math.max(0, Math.round(vv?.offsetTop || 0)),
+    width: Math.max(240, Math.round(rawW)),
+    height: Math.max(200, Math.round(rawH)),
+    safeTop: Math.max(0, Math.round(Math.max(safe.top || 0, csafe.top || 0))),
+    safeRight: Math.max(0, Math.round(Math.max(safe.right || 0, csafe.right || 0))),
+    safeBottom: Math.max(0, Math.round(Math.max(safe.bottom || 0, csafe.bottom || 0))),
+    safeLeft: Math.max(0, Math.round(Math.max(safe.left || 0, csafe.left || 0))),
+  };
+}
+
 export function isViewportLandscape() {
   if (typeof window === 'undefined') return false;
   if (window.innerWidth > window.innerHeight) return true;

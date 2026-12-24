@@ -301,19 +301,9 @@ function drawHero(ctx, sim, tSec) {
   }
 
   ctx.save();
-  if (p.flipTimer > 0) {
-    // Visual-only 360-degree backflip around hero torso center (hitbox does NOT rotate)
-    const progress = 1 - p.flipTimer / PHYSICS.doubleJumpFlipSec;
-    const angle = -(p.facing || 1) * progress * Math.PI * 2;
-    ctx.translate(p.x, p.y - drawH * 0.5);
-    ctx.rotate(angle);
-    ctx.scale(p.facing || 1, 1);
-    ctx.drawImage(img, -drawW / 2, -drawH * 0.5, drawW, drawH);
-  } else {
-    ctx.translate(p.x, p.y);
-    ctx.scale(p.facing || 1, 1);
-    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
-  }
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.facing || 1, 1);
+  ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
 
   // Brief soft red hit flicker silhouette highlight
@@ -690,6 +680,13 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   // Particles
   for (const pt of sim.particles) {
     const a = Math.max(0, pt.life / pt.maxLife);
+    if (pt.glow) {
+      ctx.globalAlpha = a * 0.38;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.globalAlpha = a;
     ctx.fillStyle = pt.color;
     ctx.beginPath();

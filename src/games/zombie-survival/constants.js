@@ -13,8 +13,7 @@ export const PHYSICS = {
   runDecel: 18,
   gravity: 1190, // reduced 15% from 1400 -> first jump peak ~113.6px
   jumpSpeed: 520, // px/sec
-  doubleJumpSpeed: 450, // px/sec second jump in air
-  doubleJumpFlipSec: 0.45, // 360-degree visual backflip duration
+  doubleJumpSpeed: 480, // px/sec second jump in air (no backflip)
   jumpCutMultiplier: 0.52,
   maxFallSpeed: 760,
   coyoteTimeSec: 0.1,
