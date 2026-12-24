@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-import { LOGICAL_HEIGHT, PHYSICS, ZOMBIE_CONFIG, computeStarsForRun } from '../src/games/zombie-survival/constants.js';
-import { createZombieSimulation, stepZombieSimulation } from '../src/games/zombie-survival/engine.js';
+import { LOGICAL_HEIGHT, PHYSICS, ZOMBIE_CONFIG, computeStarsForRun, getZombieSpeedForLevel } from '../src/games/zombie-survival/constants.js';
+import { createZombieEntity, createZombieSimulation, stepZombieSimulation } from '../src/games/zombie-survival/engine.js';
 import { FLOOR_Y, PIT_DEATH_Y, createLevelInstance, getLatestPlayableLevel, isLevelBuilt } from '../src/games/zombie-survival/levels.js';
 import { stepDynamicPlatforms, stepPlayerPhysics } from '../src/games/zombie-survival/physics.js';
 import { loadZombieSave, markZombieTutorialSeen, recordZombieLevelComplete } from '../src/games/zombie-survival/storage.js';
@@ -128,9 +128,9 @@ globalThis.localStorage = createMemoryStorage();
   sim.invulnLeftSec = 0;
   sim.player.x = 446;
   sim.player.y = FLOOR_Y;
-  sim.zombies[2].attackPauseSec = 0;
-  sim.zombies[2].x = 434;
-  sim.zombies[2].y = FLOOR_Y;
+  sim.zombies[1].attackPauseSec = 0;
+  sim.zombies[1].x = 434;
+  sim.zombies[1].y = FLOOR_Y;
   stepZombieSimulation(sim, { moveX: 0, jumpHeld: false, jumpPressedBuffer: false, crouch: false }, 540, 1 / 60);
   assert.ok(sim.player.vx <= 0, `Knockback near right pit edge must not push right (vx=${sim.player.vx})`);
 
@@ -242,4 +242,61 @@ globalThis.localStorage = createMemoryStorage();
   assert.equal(getLatestPlayableLevel(saved.unlockedLevel), 1);
 }
 
-console.log('Step 1 (Ground, Joystick, Double Jump, Health, Medkits, Level 1) tests passed.');
+// 7. All 11 zombie types, +3% scaling capped at 145, grave 1s warn ambush, spitter projectile, screamer haste, leaper jump
+{
+  const expectedTypes = [
+    ['walker', 1, 80, 30],
+    ['crawler', 1, 70, 25],
+    ['runner', 2, 125, 25],
+    ['tall', 3, 95, 40],
+    ['brute', 4, 65, 60],
+    ['leaper', 5, 105, 35],
+    ['spitter', 6, 75, 20],
+    ['screamer', 7, 90, 15],
+    ['armoured', 8, 85, 45],
+    ['stalker', 9, 135, 40],
+    ['giant', 10, 100, 70],
+  ];
+  for (const [kind, fl, spd, dmg] of expectedTypes) {
+    const cfg = ZOMBIE_CONFIG[kind];
+    assert.ok(cfg, `Missing config for zombie ${kind}`);
+    assert.equal(cfg.firstLevel, fl);
+    assert.equal(cfg.speed, spd);
+    assert.equal(cfg.damage, dmg);
+    assert.ok(getZombieSpeedForLevel(kind, 10) <= 145, `${kind} speed on lvl 10 exceeds 145`);
+  }
+  assert.ok(getZombieSpeedForLevel('walker', 4) > 80, '3% per level increase applies');
+  assert.equal(getZombieSpeedForLevel('runner', 10), 145, 'Zombie speed strictly capped at 145');
+
+  // Marked grave 1s warning -> spawn rising zombie -> max 3 early limit
+  const gSim = createZombieSimulation(1);
+  gSim.warningLeftSec = 0;
+  gSim.level.graves = [{ id: 'test_g1', kind: 'brute', x: 350, y: FLOOR_Y, state: 'idle', warnTimer: 0 }];
+  gSim.player.x = 200;
+  stepZombieSimulation(gSim, { moveX: 0, jumpHeld: false, jumpPressedBuffer: false, crouch: false }, 540, 1 / 60);
+  assert.equal(gSim.level.graves[0].state, 'warn', 'Grave warns 1s ahead of arrival');
+  for (let i = 0; i < 65; i++) {
+    stepZombieSimulation(gSim, { moveX: 0, jumpHeld: false, jumpPressedBuffer: false, crouch: false }, 540, 1 / 60);
+  }
+  assert.equal(gSim.level.graves[0].state, 'done');
+  assert.ok(gSim.zombies.some((z) => z.kind === 'brute'), 'Brute rises from marked grave after 1s');
+  assert.ok(gSim.zombies.length <= 3, 'Active zombies capped at 3 early');
+
+  // Spitter shoots slow projectile & Screamer boosts speed for 3s
+  const zSim = createZombieSimulation(1);
+  zSim.warningLeftSec = 0;
+  const sp = createZombieEntity('z_sp', 'spitter', 320, FLOOR_Y, 6, 0, -1);
+  sp.actionTimer = 0.05;
+  const sc = createZombieEntity('z_sc', 'screamer', 360, FLOOR_Y, 7, 1, -1);
+  sc.actionTimer = 0.05;
+  zSim.zombies = [sp, sc];
+  zSim.player.x = 160;
+  for (let i = 0; i < 40; i++) {
+    stepZombieSimulation(zSim, { moveX: 0, jumpHeld: false, jumpPressedBuffer: false, crouch: false }, 540, 1 / 60);
+  }
+  assert.ok(zSim.projectiles.length >= 1, 'Spitter fires visible acid projectile after windup');
+  assert.ok(zSim.screamRings.length >= 1, 'Screamer emits sonic ring');
+  assert.ok(sp.hasteLeftSec > 2.0, 'Screamer speeds up nearby zombies for 3s');
+}
+
+console.log('Step 1 & Step 2 (11 Zombie Types & Behaviors) tests passed.');

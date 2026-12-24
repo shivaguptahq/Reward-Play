@@ -1,8 +1,7 @@
 // Core simulation engine for Zombie Survival:
-// Ground 55% height framing, smooth vertical climb/jump camera, double jump dust ring,
-// 200 HP health system, safe knockback, pit fall -50 HP + safe respawn, medkits (+60 HP), hit feedback.
+// Ground 55%, double jump, 200 HP + medkits, 11 distinct zombie behaviors, grave ambushes (1s warn), projectiles, & scream waves.
 
-import { PHYSICS, ZOMBIE_CONFIG, computeStarsForRun } from './constants.js';
+import { PHYSICS, ZOMBIE_CONFIG, computeStarsForRun, getZombieSpeedForLevel } from './constants.js';
 import { PIT_DEATH_Y, createLevelInstance } from './levels.js';
 import {
   getPlayerRect,
@@ -11,6 +10,32 @@ import {
   stepDynamicPlatforms,
   stepPlayerPhysics,
 } from './physics.js';
+
+export function createZombieEntity(id, kind, x, y, levelNumber, idx = 0, facing = 1) {
+  const cfg = ZOMBIE_CONFIG[kind] || ZOMBIE_CONFIG.walker;
+  return {
+    id,
+    kind,
+    x,
+    y,
+    vy: 0,
+    facing,
+    w: cfg.w,
+    h: cfg.h,
+    renderH: cfg.renderH,
+    speed: getZombieSpeedForLevel(kind, levelNumber),
+    damage: cfg.damage,
+    reach: cfg.reach || 4,
+    animOffset: idx * 1.4,
+    state: 'walk', // 'rise' | 'walk' | 'climb' | 'grab' | 'windup'
+    riseOffset: 0,
+    attackPauseSec: 0,
+    strikeWindupSec: 0,
+    actionTimer: 2.2 + idx * 0.9,
+    actionPhase: 'idle', // 'idle' | 'windup'
+    hasteLeftSec: 0,
+  };
+}
 
 export function createZombieSimulation(levelNumber = 1, options = {}) {
   const level = createLevelInstance(levelNumber);
@@ -36,58 +61,18 @@ export function createZombieSimulation(levelNumber = 1, options = {}) {
     animState: 'idle',
   };
 
-  const zombies = [
-    {
-      id: 'z1',
-      kind: 'walker',
-      x: -28,
-      y: level.floorY,
-      w: ZOMBIE_CONFIG.walker.w,
-      h: ZOMBIE_CONFIG.walker.h,
-      renderH: ZOMBIE_CONFIG.walker.renderH,
-      speed: ZOMBIE_CONFIG.walker.speed,
-      damage: ZOMBIE_CONFIG.walker.damage,
-      animOffset: 0.0,
-      state: 'walk',
-      attackPauseSec: 0,
-      windupSec: 0,
-    },
-    {
-      id: 'z2',
-      kind: 'crawler',
-      x: -64,
-      y: level.floorY,
-      w: ZOMBIE_CONFIG.crawler.w,
-      h: ZOMBIE_CONFIG.crawler.h,
-      renderH: ZOMBIE_CONFIG.crawler.renderH,
-      speed: ZOMBIE_CONFIG.crawler.speed,
-      damage: ZOMBIE_CONFIG.crawler.damage,
-      animOffset: 1.5,
-      state: 'walk',
-      attackPauseSec: 0,
-      windupSec: 0,
-    },
-    {
-      id: 'z3',
-      kind: 'tall',
-      x: -98,
-      y: level.floorY,
-      w: ZOMBIE_CONFIG.tall.w,
-      h: ZOMBIE_CONFIG.tall.h,
-      renderH: ZOMBIE_CONFIG.tall.renderH,
-      speed: ZOMBIE_CONFIG.tall.speed,
-      damage: ZOMBIE_CONFIG.tall.damage,
-      animOffset: 2.9,
-      state: 'walk',
-      attackPauseSec: 0,
-      windupSec: 0,
-    },
-  ];
+  // Start up to 3 chasers behind player (Section 9 active cap: 3 early, 5 late)
+  const chaserKinds = level.chaserTypes || ['walker', 'crawler'];
+  const zombies = chaserKinds.slice(0, 3).map((kind, i) =>
+    createZombieEntity(`z_ch_${i}`, kind, -28 - i * 36, level.floorY, level.level, i, 1)
+  );
 
   return {
     level,
     player,
     zombies,
+    projectiles: [],
+    screamRings: [],
     status: 'playing', // 'playing' | 'won' | 'lost'
     loseReason: '',
     stars: 0,
@@ -101,20 +86,17 @@ export function createZombieSimulation(levelNumber = 1, options = {}) {
     lastTickWholeSec: level.timeSec,
     groanCooldownSec: 1.4,
     heartbeatCooldownSec: 0.5,
-    // Health & hit feedback
     hp: PHYSICS.maxHp,
     maxHp: PHYSICS.maxHp,
     invulnLeftSec: 0,
     hitFlashLeftSec: 0,
     lastSafePos: { x: level.spawn.x, y: level.spawn.y, groundedOnId: 'g1' },
-    // Collectibles & Power-ups
     lanternsCollected: 0,
     lanternsTotal,
     speedBoostLeftSec: 0,
     hasShield: false,
     hasKey: false,
     shortcutOpened: false,
-    // Particles, floating text, screen shake, first-time tutorial
     particles: [],
     floatingTexts: [],
     screenShake: 0,
@@ -124,7 +106,7 @@ export function createZombieSimulation(levelNumber = 1, options = {}) {
 }
 
 function spawnParticles(sim, count, x, y, color, speedMin, speedMax, life = 0.45, size = 3.2) {
-  if (sim.particles.length > 160) return;
+  if (sim.particles.length > 180) return;
   for (let i = 0; i < count; i++) {
     const ang = -Math.PI + Math.random() * Math.PI * 2;
     const spd = speedMin + Math.random() * (speedMax - speedMin);
@@ -185,6 +167,12 @@ function stepParticles(sim, dt) {
     ft.life -= dt;
     if (ft.life <= 0) sim.floatingTexts.splice(i, 1);
   }
+  for (let i = sim.screamRings.length - 1; i >= 0; i--) {
+    const sr = sim.screamRings[i];
+    sr.r += 240 * dt;
+    sr.life -= dt;
+    if (sr.life <= 0) sim.screamRings.splice(i, 1);
+  }
 }
 
 function getSupportSurfaceY(level, x, curY) {
@@ -206,7 +194,6 @@ function getSupportSurfaceY(level, x, curY) {
 function applySafeKnockback(sim, fromX) {
   const p = sim.player;
   const dir = fromX <= p.x ? 1 : -1;
-  // Check whether current supporting platform stays safe >= 32px in push direction
   const supportPlat = (sim.level.platforms || []).find(
     (pl) => pl.kind !== 'crumble' && p.x >= pl.x && p.x <= pl.x + pl.w && Math.abs(p.y - pl.y) <= 10
   );
@@ -215,7 +202,6 @@ function applySafeKnockback(sim, fromX) {
     if (targetX >= supportPlat.x + 14 && targetX <= supportPlat.x + supportPlat.w - 14) {
       p.vx = dir * 135;
     } else {
-      // Opposite edge or stay horizontally safe so knockback NEVER pushes hero into a pit
       const altX = p.x - dir * 24;
       p.vx = altX >= supportPlat.x + 14 && altX <= supportPlat.x + supportPlat.w - 14 ? -dir * 95 : 0;
     }
@@ -224,6 +210,85 @@ function applySafeKnockback(sim, fromX) {
   }
   p.vy = -170;
   p.grounded = false;
+}
+
+function applyDamageToHero(sim, damage, sourceX, zombieKind = '') {
+  if (sim.invulnLeftSec > 0) return;
+
+  if (sim.hasShield) {
+    sim.hasShield = false;
+    sim.invulnLeftSec = PHYSICS.invulnDurationSec;
+    applySafeKnockback(sim, sourceX);
+    sim.screenShake = 5.0;
+    spawnParticles(sim, 16, sim.player.x, sim.player.y - 24, '#38BDF8', 70, 150, 0.5, 3.8);
+    spawnFloatingText(sim, sim.player.x, sim.player.y - 46, 'BLOCKED', '#38BDF8');
+    sim.events.push({ type: 'shield_break' });
+    return;
+  }
+
+  sim.hp = Math.max(0, sim.hp - damage);
+  sim.invulnLeftSec = PHYSICS.invulnDurationSec;
+  sim.hitFlashLeftSec = PHYSICS.hitFlashDurationSec;
+  sim.screenShake = 5.2;
+  spawnFloatingText(sim, sim.player.x, sim.player.y - 46, `-${damage}`, '#F87171');
+  sim.events.push({ type: 'hit_grunt', zombieKind });
+
+  if (sim.hp <= 0) {
+    sim.status = 'lost';
+    sim.player.animState = 'caught';
+    sim.loseReason = 'You ran out of health!';
+    sim.events.push({ type: 'caught' });
+  } else {
+    applySafeKnockback(sim, sourceX);
+  }
+}
+
+function getActiveZombieLimit(sim) {
+  return sim.elapsedSec > 18 || sim.player.x > sim.level.length * 0.55 ? 5 : 3;
+}
+
+function stepGraves(sim, dt) {
+  for (const g of sim.level.graves || []) {
+    if (g.state === 'done') continue;
+    if (g.state === 'idle' && sim.player.x >= g.x - 235) {
+      g.state = 'warn';
+      g.warnTimer = PHYSICS.graveAmbushWarnSec;
+    } else if (g.state === 'warn') {
+      g.warnTimer -= dt;
+      if (Math.random() < 0.35) {
+        spawnParticles(sim, 1, g.x + (Math.random() - 0.5) * 18, g.y - 2, 'rgba(251, 146, 60, 0.8)', 12, 36, 0.3, 2.5);
+      }
+      if (g.warnTimer <= 0) {
+        g.state = 'done';
+        const cap = getActiveZombieLimit(sim);
+        if (sim.zombies.length >= cap) {
+          // Retire oldest far-behind zombie to enforce 3 early / 5 late cap
+          let worstIdx = 0;
+          let minX = Infinity;
+          for (let i = 0; i < sim.zombies.length; i++) {
+            if (sim.zombies[i].x < minX) {
+              minX = sim.zombies[i].x;
+              worstIdx = i;
+            }
+          }
+          sim.zombies.splice(worstIdx, 1);
+        }
+        const z = createZombieEntity(
+          `z_gr_${g.id}`,
+          g.kind,
+          g.x,
+          g.y,
+          sim.level.level,
+          sim.zombies.length,
+          sim.player.x < g.x ? -1 : 1
+        );
+        z.state = 'rise';
+        z.riseOffset = z.h;
+        sim.zombies.push(z);
+        spawnParticles(sim, 12, g.x, g.y - 4, 'rgba(148, 163, 184, 0.85)', 25, 75, 0.45, 3.4);
+      }
+    }
+  }
 }
 
 function stepZombies(sim, dt) {
@@ -236,28 +301,130 @@ function stepZombies(sim, dt) {
 
   for (let i = 0; i < sim.zombies.length; i++) {
     const z = sim.zombies[i];
+
+    if (z.hasteLeftSec > 0) {
+      z.hasteLeftSec = Math.max(0, z.hasteLeftSec - dt);
+    }
+
+    if (z.state === 'rise') {
+      z.riseOffset = Math.max(0, z.riseOffset - 160 * dt);
+      if (z.riseOffset <= 0) z.state = 'walk';
+      continue;
+    }
+
     if (z.attackPauseSec > 0) {
       z.attackPauseSec = Math.max(0, z.attackPauseSec - dt);
       z.state = 'grab';
       continue;
     }
 
-    const baseSpeed = z.speed || sim.level.zombieSpeed;
-    const speed = baseSpeed;
-    z.x += speed * dt;
+    const dirToHero = sim.player.x >= z.x ? 1 : -1;
+    z.facing = dirToHero;
+
+    // Special ability state machine per zombie type
+    let speed = z.speed;
+    if (z.kind === 'runner') {
+      // Short fast sprint bursts
+      z.actionTimer -= dt;
+      if (z.actionTimer <= 0) {
+        z.actionPhase = z.actionPhase === 'burst' ? 'idle' : 'burst';
+        z.actionTimer = z.actionPhase === 'burst' ? 1.1 : 1.6;
+      }
+      if (z.actionPhase === 'burst') speed *= 1.24;
+    } else if (z.kind === 'leaper') {
+      z.actionTimer -= dt;
+      if (z.actionPhase === 'idle' && z.actionTimer <= 0 && Math.abs(sim.player.x - z.x) < 260) {
+        z.actionPhase = 'windup';
+        z.actionTimer = 0.45;
+      } else if (z.actionPhase === 'windup') {
+        z.state = 'grab';
+        speed = 0;
+        if (z.actionTimer <= 0) {
+          z.actionPhase = 'air';
+          z.vy = -340;
+          z.actionTimer = 2.6;
+        }
+      }
+    } else if (z.kind === 'spitter') {
+      z.actionTimer -= dt;
+      if (z.actionPhase === 'idle' && z.actionTimer <= 0 && Math.abs(sim.player.x - z.x) < 340) {
+        z.actionPhase = 'windup';
+        z.actionTimer = 0.35;
+      } else if (z.actionPhase === 'windup') {
+        z.state = 'grab';
+        speed = 0;
+        if (z.actionTimer <= 0) {
+          sim.projectiles.push({
+            x: z.x + dirToHero * 14,
+            y: z.y - z.h * 0.65,
+            vx: dirToHero * 185,
+            vy: -25,
+            damage: z.damage,
+            r: 6,
+            life: 2.2,
+          });
+          z.actionPhase = 'idle';
+          z.actionTimer = 3.2;
+        }
+      }
+    } else if (z.kind === 'screamer') {
+      z.actionTimer -= dt;
+      if (z.actionPhase === 'idle' && z.actionTimer <= 0 && Math.abs(sim.player.x - z.x) < 420) {
+        z.actionPhase = 'windup';
+        z.actionTimer = 0.35;
+      } else if (z.actionPhase === 'windup') {
+        z.state = 'grab';
+        speed = 0;
+        if (z.actionTimer <= 0) {
+          sim.screamRings.push({ x: z.x, y: z.y - z.h * 0.7, r: 10, life: 0.55, maxLife: 0.55 });
+          for (const ally of sim.zombies) {
+            if (Math.abs(ally.x - z.x) < 420) ally.hasteLeftSec = 3.0;
+          }
+          sim.events.push({ type: 'groan', proximity: 0.9, zombieKind: 'screamer' });
+          z.actionPhase = 'idle';
+          z.actionTimer = 5.5;
+        }
+      }
+    }
+
+    if (z.hasteLeftSec > 0) speed *= 1.25;
+    speed = Math.min(PHYSICS.zombieSpeedCap, speed);
+
+    // Move horizontally toward hero
+    z.x += dirToHero * speed * dt;
+
+    // Vertical physics for jumping Leaper or standard obstacle climbing
+    if (z.kind === 'leaper' && z.actionPhase === 'air') {
+      z.vy += PHYSICS.gravity * dt;
+      z.y += z.vy * dt;
+      const sup = getSupportSurfaceY(sim.level, z.x, z.y);
+      if (sup.found && z.y >= sup.y && z.vy >= 0) {
+        z.y = sup.y;
+        z.vy = 0;
+        z.actionPhase = 'idle';
+      } else if (z.y >= sim.level.floorY) {
+        z.y = sim.level.floorY;
+        z.vy = 0;
+        z.actionPhase = 'idle';
+      }
+      z.state = 'grab';
+      continue;
+    }
 
     const frontProbe = {
-      x: z.x - z.w / 2 + 4,
+      x: z.x - z.w / 2 + dirToHero * 4,
       y: z.y - z.h + 4,
-      w: z.w + 6,
+      w: z.w + 4,
       h: z.h - 8,
     };
     const blockingSolid = solids.find((s) => rectsOverlap(frontProbe, s));
-    const aheadSupport = getSupportSurfaceY(sim.level, z.x + z.w * 0.45, z.y);
+    const aheadSupport = getSupportSurfaceY(sim.level, z.x + dirToHero * z.w * 0.45, z.y);
     const distToPlayer = Math.abs(sim.player.x - z.x);
 
     if (blockingSolid) {
-      z.y -= Math.max(130, speed * 1.6) * dt;
+      // Armoured zombies power over crates & closed gates faster!
+      const climbBoost = z.kind === 'armoured' ? 1.85 : 1.0;
+      z.y -= Math.max(130, speed * 1.6) * climbBoost * dt;
       z.state = 'climb';
     } else if (!aheadSupport.found) {
       z.y += (sim.level.floorY - z.y) * Math.min(1, 6 * dt);
@@ -267,7 +434,9 @@ function stepZombies(sim, dt) {
       z.state = 'climb';
     } else {
       z.y = Math.min(aheadSupport.y, z.y + 380 * dt);
-      z.state = distToPlayer < 52 ? 'grab' : 'walk';
+      if (z.actionPhase !== 'windup') {
+        z.state = distToPlayer < 54 ? 'grab' : 'walk';
+      }
     }
   }
 }
@@ -282,18 +451,10 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
 
     sim.elapsedSec += dt;
     sim.timeLeftSec = Math.max(0, sim.timeLeftSec - dt);
-    if (sim.speedBoostLeftSec > 0) {
-      sim.speedBoostLeftSec = Math.max(0, sim.speedBoostLeftSec - dt);
-    }
-    if (sim.invulnLeftSec > 0) {
-      sim.invulnLeftSec = Math.max(0, sim.invulnLeftSec - dt);
-    }
-    if (sim.hitFlashLeftSec > 0) {
-      sim.hitFlashLeftSec = Math.max(0, sim.hitFlashLeftSec - dt);
-    }
-    if (sim.screenShake > 0) {
-      sim.screenShake = Math.max(0, sim.screenShake - 28 * dt);
-    }
+    if (sim.speedBoostLeftSec > 0) sim.speedBoostLeftSec = Math.max(0, sim.speedBoostLeftSec - dt);
+    if (sim.invulnLeftSec > 0) sim.invulnLeftSec = Math.max(0, sim.invulnLeftSec - dt);
+    if (sim.hitFlashLeftSec > 0) sim.hitFlashLeftSec = Math.max(0, sim.hitFlashLeftSec - dt);
+    if (sim.screenShake > 0) sim.screenShake = Math.max(0, sim.screenShake - 28 * dt);
 
     const wholeSec = Math.ceil(sim.timeLeftSec);
     if (wholeSec !== sim.lastTickWholeSec && wholeSec <= 10 && wholeSec > 0) {
@@ -308,7 +469,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       sim.screenShake = Math.max(sim.screenShake, 2.5);
     }
 
-    // 2. Player physics (gravity 1190, double jump 450 + backflip)
+    // 2. Player physics
     const pEvents = stepPlayerPhysics(
       sim.player,
       input,
@@ -334,7 +495,6 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       spawnParticles(sim, 2, sim.player.x - sim.player.facing * 6, sim.player.y, 'rgba(180, 196, 168, 0.65)', 12, 34, 0.24, 2.4);
     }
 
-    // Record safe respawn spot when grounded securely on static solid ground
     if (sim.player.grounded && sim.player.groundedOnId) {
       const sp = (sim.level.platforms || []).find((pl) => pl.id === sim.player.groundedOnId);
       if (
@@ -353,7 +513,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       sim.tutorialStep = 'lever';
     }
 
-    // 3. Collectibles (Lanterns, Speed Boost, Shield, Medkit +60 HP, Hidden Key)
+    // 3. Collectibles
     const pRect = getPlayerRect(sim.player);
     for (const item of sim.level.collectibles || []) {
       if (item.collected) continue;
@@ -361,7 +521,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       if (!rectsOverlap(pRect, itemRect)) continue;
 
       if (item.type === 'medkit') {
-        if (sim.hp >= sim.maxHp) continue; // Do not consume at full health!
+        if (sim.hp >= sim.maxHp) continue;
         item.collected = true;
         sim.hp = Math.min(sim.maxHp, sim.hp + PHYSICS.medkitHeal);
         sim.events.push({ type: 'medkit' });
@@ -389,7 +549,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       }
     }
 
-    // 4. Lever & Locked Shortcut Door interactions
+    // 4. Lever & Shortcut Door interactions
     for (const lever of sim.level.levers || []) {
       if (!lever.pulled) {
         const leverHit = { x: lever.x - 24, y: lever.y - 44, w: 48, h: 46 };
@@ -428,10 +588,30 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       }
     }
 
-    // 5. Step pursuing zombies
+    // 5. Marked Grave Ambushes & Pursuing Zombies
+    stepGraves(sim, dt);
     stepZombies(sim, dt);
 
-    // 6. Pit fall: -50 HP & safe return to last safe ground (timer keeps running)
+    // 6. Spitter toxic projectiles
+    for (let i = sim.projectiles.length - 1; i >= 0; i--) {
+      const pr = sim.projectiles[i];
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.vy += 90 * dt;
+      pr.life -= dt;
+      const orbRect = { x: pr.x - pr.r, y: pr.y - pr.r, w: pr.r * 2, h: pr.r * 2 };
+      if (rectsOverlap(pRect, orbRect)) {
+        sim.projectiles.splice(i, 1);
+        applyDamageToHero(sim, pr.damage, pr.x, 'spitter');
+        continue;
+      }
+      if (pr.life <= 0 || pr.y > PIT_DEATH_Y) {
+        sim.projectiles.splice(i, 1);
+      }
+    }
+    if (sim.status !== 'playing') break;
+
+    // 7. Pit fall: -50 HP & safe return
     if (sim.player.y > PIT_DEATH_Y) {
       sim.hp = Math.max(0, sim.hp - PHYSICS.pitDamage);
       sim.hitFlashLeftSec = PHYSICS.hitFlashDurationSec;
@@ -455,7 +635,6 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
         sim.player.hasDoubleJump = true;
         sim.invulnLeftSec = Math.max(sim.invulnLeftSec, PHYSICS.invulnDurationSec);
         spawnFloatingText(sim, safe.x, safe.y - 36, `-${PHYSICS.pitDamage}`, '#F87171');
-        // Keep zombies at safe distance behind respawned hero
         for (const z of sim.zombies) {
           if (z.x > safe.x - 125 && z.x < safe.x + 125) {
             z.x = safe.x - 125;
@@ -465,7 +644,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       }
     }
 
-    // 7. Zombie contact & health damage (with wind-up pause, shield block, 1.2s invuln, safe knockback)
+    // 8. Zombie attacks (visible wind-up or direct body hit -> 1.2s invuln + pause)
     const pHurt = {
       x: pRect.x + 4,
       y: pRect.y + 4,
@@ -473,53 +652,25 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       h: Math.max(12, pRect.h - 6),
     };
     for (const z of sim.zombies) {
-      if (z.attackPauseSec > 0) continue;
+      if (z.state === 'rise' || z.attackPauseSec > 0) continue;
+      const reach = z.reach || 4;
       const zHurt = {
-        x: z.x - z.w / 2 + 4,
+        x: z.x - z.w / 2 - (z.facing < 0 ? reach : 0) + 4,
         y: z.y - z.h + 4,
-        w: Math.max(10, z.w - 8),
+        w: Math.max(10, z.w - 8 + reach),
         h: Math.max(12, z.h - 6),
       };
       if (rectsOverlap(pHurt, zHurt)) {
         if (sim.invulnLeftSec > 0) continue;
-
-        if (sim.hasShield) {
-          sim.hasShield = false;
-          sim.invulnLeftSec = PHYSICS.invulnDurationSec;
-          z.attackPauseSec = 0.65;
-          applySafeKnockback(sim, z.x);
-          sim.screenShake = 5.0;
-          spawnParticles(sim, 16, sim.player.x, sim.player.y - 24, '#38BDF8', 70, 150, 0.5, 3.8);
-          spawnFloatingText(sim, sim.player.x, sim.player.y - 46, 'BLOCKED', '#38BDF8');
-          sim.events.push({ type: 'shield_break' });
-          break;
-        }
-
-        const dmg = z.damage || 30;
-        sim.hp = Math.max(0, sim.hp - dmg);
-        sim.invulnLeftSec = PHYSICS.invulnDurationSec;
-        sim.hitFlashLeftSec = PHYSICS.hitFlashDurationSec;
         z.attackPauseSec = 0.65;
         z.state = 'grab';
-        sim.screenShake = 5.2;
-        spawnFloatingText(sim, sim.player.x, sim.player.y - 46, `-${dmg}`, '#F87171');
-        sim.events.push({ type: 'hit_grunt', zombieKind: z.kind });
-
-        if (sim.hp <= 0) {
-          sim.status = 'lost';
-          sim.player.animState = 'caught';
-          sim.loseReason = 'You ran out of health!';
-          sim.events.push({ type: 'caught' });
-          break;
-        } else {
-          applySafeKnockback(sim, z.x);
-          break;
-        }
+        applyDamageToHero(sim, z.damage, z.x, z.kind);
+        break;
       }
     }
     if (sim.status !== 'playing') break;
 
-    // 8. Finish gate win
+    // 9. Finish gate win
     if (sim.player.x >= sim.level.finishX) {
       sim.status = 'won';
       sim.player.animState = 'victory';
@@ -528,7 +679,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       break;
     }
 
-    // 9. Timer expiration
+    // 10. Timer expiration
     if (sim.timeLeftSec <= 0) {
       sim.status = 'lost';
       sim.player.animState = 'caught';
@@ -538,7 +689,7 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       break;
     }
 
-    // 10. Smooth Camera (hero ~1/3 from left, smooth vertical upward tracking for high double-jumps)
+    // 11. Smooth Camera
     const lookAhead = sim.player.facing * Math.min(48, viewWidth * 0.08);
     const targetCamX = Math.max(
       0,
@@ -546,7 +697,6 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
     );
     sim.camX += (targetCamX - sim.camX) * (1 - Math.exp(-8.2 * dt));
 
-    // FLOOR_Y = 165 -> 55% from top when camY = 0; raise camY smoothly when player rises above y = 115
     const climbThresholdY = sim.level.floorY - 48;
     const targetCamY =
       sim.player.y < climbThresholdY
@@ -555,34 +705,38 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
     const yLerpRate = targetCamY < sim.camY ? 8.5 : 5.0;
     sim.camY += (targetCamY - sim.camY) * (1 - Math.exp(-yLerpRate * dt));
 
-    // 11. Danger vignette & audio proximity
+    // 12. Danger vignette & audio proximity
+    let minBehindDist = 999;
     let maxZombieX = -Infinity;
     let closestKind = 'walker';
     for (const z of sim.zombies) {
-      if (z.x > maxZombieX) {
-        maxZombieX = z.x;
-        closestKind = z.kind;
+      if (z.x <= sim.player.x) {
+        const d = sim.player.x - z.x;
+        if (d < minBehindDist) {
+          minBehindDist = d;
+          closestKind = z.kind;
+        }
+        if (z.x > maxZombieX) maxZombieX = z.x;
       }
     }
-    const dist = Math.max(0, sim.player.x - maxZombieX);
-    sim.closestZombieDist = dist;
-    const isOffscreenLeft = maxZombieX < sim.camX + 16;
+    sim.closestZombieDist = minBehindDist;
+    const isOffscreenLeft = maxZombieX > -Infinity && maxZombieX < sim.camX + 16;
     sim.leftDangerGlow =
-      sim.warningLeftSec <= 0 && isOffscreenLeft && dist < 340
-        ? Math.max(0, Math.min(1, (340 - dist) / 340))
+      sim.warningLeftSec <= 0 && isOffscreenLeft && minBehindDist < 340
+        ? Math.max(0, Math.min(1, (340 - minBehindDist) / 340))
         : 0;
 
-    if (sim.warningLeftSec <= 0 && dist < 260) {
+    if (sim.warningLeftSec <= 0 && minBehindDist < 260) {
       sim.groanCooldownSec -= dt;
       if (sim.groanCooldownSec <= 0) {
-        sim.groanCooldownSec = 1.6 + Math.max(0.2, dist / 220);
-        sim.events.push({ type: 'groan', proximity: 1 - dist / 260, zombieKind: closestKind });
+        sim.groanCooldownSec = 1.6 + Math.max(0.2, minBehindDist / 220);
+        sim.events.push({ type: 'groan', proximity: 1 - minBehindDist / 260, zombieKind: closestKind });
       }
-      if (dist < 150) {
+      if (minBehindDist < 150) {
         sim.heartbeatCooldownSec -= dt;
         if (sim.heartbeatCooldownSec <= 0) {
-          sim.heartbeatCooldownSec = 0.42 + (dist / 150) * 0.25;
-          sim.events.push({ type: 'heartbeat', proximity: 1 - dist / 150 });
+          sim.heartbeatCooldownSec = 0.42 + (minBehindDist / 150) * 0.25;
+          sim.events.push({ type: 'heartbeat', proximity: 1 - minBehindDist / 150 });
         }
       }
     }

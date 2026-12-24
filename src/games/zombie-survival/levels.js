@@ -166,6 +166,9 @@ function buildLevel1() {
     crates: [],
     plates: [],
     hazards: [],
+    graves: [
+      { id: 'lvl1_gr_crawler', kind: 'crawler', x: 1740, y: FLOOR_Y, state: 'idle', warnTimer: 0 },
+    ],
 
     // Decorative props
     props: [
@@ -222,6 +225,7 @@ export function createLevelInstance(levelNumber) {
     crates: [],
     plates: [],
     hazards: [],
+    graves: [],
     props: [{ type: 'sign_exit', x: cfg.length - 160, y: FLOOR_Y, w: 32, h: 32 }],
   };
 }

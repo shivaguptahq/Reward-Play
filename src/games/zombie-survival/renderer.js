@@ -342,6 +342,115 @@ function drawHero(ctx, sim, tSec) {
   }
 }
 
+function drawGraves(ctx, level, camX, viewWidth, tSec) {
+  const sign = getImage('tiles/rock.png');
+  for (const g of level.graves || []) {
+    if (g.x < camX - 48 || g.x > camX + viewWidth + 48) continue;
+    const shake = g.state === 'warn' ? Math.sin(tSec * 48) * 2.2 : 0;
+    if (g.state === 'warn') {
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 14);
+      const warnGlow = ctx.createRadialGradient(g.x, g.y - 12, 3, g.x, g.y - 12, 26);
+      warnGlow.addColorStop(0, `rgba(251, 146, 60, ${0.45 + pulse * 0.35})`);
+      warnGlow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = warnGlow;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y - 12, 26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (sign) {
+      ctx.drawImage(sign, g.x - 16 + shake, g.y - 28, 32, 28);
+    }
+    if (g.state === 'warn') {
+      ctx.fillStyle = '#FB923C';
+      ctx.font = '900 13px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', g.x + shake, g.y - 32);
+    }
+  }
+}
+
+function drawLevelMechanics(ctx, level, camX, viewWidth, tSec) {
+  const plankImg = getImage('tiles/block_plank.png');
+  const spikesImg = getImage('tiles/spikes.png');
+
+  // Mud / Swamp slow strips
+  for (const m of level.mudZones || []) {
+    if (m.x + m.w < camX - 20 || m.x > camX + viewWidth + 20) continue;
+    ctx.fillStyle = 'rgba(74, 59, 44, 0.88)';
+    ctx.fillRect(m.x, m.y - 4, m.w, 10);
+    ctx.fillStyle = 'rgba(120, 96, 68, 0.65)';
+    ctx.fillRect(m.x, m.y - 4, m.w, 3);
+  }
+
+  // Painted wall symbols / colour codes (Levels 5 & 8)
+  for (const sym of level.symbols || []) {
+    if (sym.x < camX - 40 || sym.x > camX + viewWidth + 40) continue;
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 18, 34, 0.82)';
+    ctx.strokeStyle = sym.color || '#FACC15';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(sym.x - 13, sym.y - 13, 26, 26, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = sym.color || '#FACC15';
+    ctx.font = '900 13px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sym.label || '*', sym.x, sym.y + 1);
+    ctx.restore();
+  }
+
+  // Pressure plates
+  for (const pl of level.plates || []) {
+    if (pl.x + pl.w < camX - 20 || pl.x > camX + viewWidth + 20) continue;
+    ctx.fillStyle = pl.pressed ? '#4ADE80' : '#F97316';
+    const ph = pl.pressed ? 3 : 6;
+    ctx.fillRect(pl.x, pl.y - ph, pl.w, ph);
+  }
+
+  // Pushable wooden crates
+  for (const c of level.crates || []) {
+    if (c.x + c.w < camX - 20 || c.x > camX + viewWidth + 20) continue;
+    if (plankImg) {
+      ctx.drawImage(plankImg, c.x, c.y, c.w, c.h);
+    } else {
+      ctx.fillStyle = '#B45309';
+      ctx.fillRect(c.x, c.y, c.w, c.h);
+    }
+  }
+
+  // Hazards (spikes / factory crushers)
+  for (const hz of level.hazards || []) {
+    if (hz.x + hz.w < camX - 20 || hz.x > camX + viewWidth + 20) continue;
+    if (hz.kind === 'crusher') {
+      const grad = ctx.createLinearGradient(hz.x, hz.y, hz.x + hz.w, hz.y);
+      grad.addColorStop(0, '#334155');
+      grad.addColorStop(1, '#1E293B');
+      ctx.fillStyle = grad;
+      ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
+      ctx.strokeStyle = '#FB923C';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(hz.x + 1, hz.y + 1, hz.w - 2, hz.h - 2);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(hz.x + 3, hz.y + hz.h - 5, hz.w - 6, 4);
+    } else if (spikesImg) {
+      const tw = 28;
+      for (let sx = hz.x; sx < hz.x + hz.w; sx += tw) {
+        const sw = Math.min(tw, hz.x + hz.w - sx);
+        ctx.drawImage(spikesImg, sx, hz.y - 4, sw, hz.h + 4);
+      }
+    }
+  }
+
+  // Torch glow aura in Blackout Tunnel (Level 8)
+  if (level.darkness) {
+    const pulse = 0.04 * Math.sin(tSec * 6);
+    ctx.fillStyle = `rgba(7, 11, 30, ${(0.55 + pulse).toFixed(2)})`;
+    ctx.fillRect(camX - 20, -200, viewWidth + 40, 560);
+  }
+}
+
 function drawZombie(ctx, z, tSec) {
   const animT = tSec + (z.animOffset || 0);
   let frameName = 'walk0.png';
@@ -350,7 +459,7 @@ function drawZombie(ctx, z, tSec) {
   } else if (z.state === 'grab') {
     frameName = `grab${Math.floor(animT * 9) % 3}.png`;
   } else {
-    const walkCount = z.kind === 'crawler' ? 4 : 8;
+    const walkCount = z.kind === 'walker' ? 8 : z.kind === 'crawler' ? 4 : 6;
     frameName = `walk${Math.floor(animT * 7.5) % walkCount}.png`;
   }
 
@@ -359,10 +468,44 @@ function drawZombie(ctx, z, tSec) {
 
   const drawH = z.renderH || z.h;
   const drawW = (img.width / img.height) * drawH;
+  const riseY = z.state === 'rise' ? z.riseOffset || 0 : 0;
 
   ctx.save();
-  ctx.translate(z.x, z.y);
+  if (z.state === 'rise') {
+    ctx.beginPath();
+    ctx.rect(z.x - drawW, z.y - drawH - 8, drawW * 2, drawH + 8);
+    ctx.clip();
+  }
+
+  // Stalker fades mysteriously into fog while eyes remain bright
+  const stalkAlpha = z.kind === 'stalker' ? 0.22 + 0.56 * (0.5 + 0.5 * Math.sin(tSec * 2.4 + z.animOffset)) : 1.0;
+
+  // Wind-up or haste telegraph glow
+  if (z.actionPhase === 'windup' || z.hasteLeftSec > 0) {
+    ctx.save();
+    ctx.strokeStyle = z.actionPhase === 'windup' ? 'rgba(251, 146, 60, 0.8)' : 'rgba(56, 189, 248, 0.72)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(z.x, z.y - drawH * 0.45 + riseY, drawW * 0.46, drawH * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.translate(z.x, z.y + riseY);
+  ctx.scale(z.facing || 1, 1);
+  ctx.globalAlpha = stalkAlpha;
   ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+  ctx.globalAlpha = 1;
+
+  // Stalker eerie red eyes remain fully bright even when body fades into fog
+  if (z.kind === 'stalker') {
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(-4, -drawH * 0.62, 2.3, 0, Math.PI * 2);
+    ctx.arc(4, -drawH * 0.62, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.restore();
 }
 
@@ -494,16 +637,42 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
   }
 
   drawWorldProps(ctx, level, camX, viewWidth);
+  drawGraves(ctx, level, camX, viewWidth, tSec);
+  drawLevelMechanics(ctx, level, camX, viewWidth, tSec);
   drawLeversAndGates(ctx, level, tSec);
   drawFinishFlag(ctx, level.finishX, level.floorY, tSec);
   drawCollectibles(ctx, level, camX, viewWidth, tSec);
 
   for (const z of sim.zombies) {
-    if (z.x + 60 >= camX && z.x - 60 <= camX + viewWidth) {
+    if (z.x + 80 >= camX && z.x - 80 <= camX + viewWidth) {
       drawZombie(ctx, z, tSec);
     }
   }
   drawHero(ctx, sim, tSec);
+
+  // Spitter toxic acid projectiles
+  for (const pr of sim.projectiles || []) {
+    const g = ctx.createRadialGradient(pr.x, pr.y, 1, pr.x, pr.y, pr.r * 2);
+    g.addColorStop(0, '#BEF264');
+    g.addColorStop(0.55, '#65A30D');
+    g.addColorStop(1, 'rgba(101, 163, 13, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(pr.x, pr.y, pr.r * 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Screamer sonic wave rings
+  for (const sr of sim.screamRings || []) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, sr.life / sr.maxLife);
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sr.x, sr.y, sr.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Particles
   for (const pt of sim.particles) {
