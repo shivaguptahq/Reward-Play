@@ -50,7 +50,7 @@ function makeCategoryTexture(label, blurred = false) {
   return tex;
 }
 
-export default function CategoryWheel3D({ categories, value, onChange }) {
+export default function CategoryWheel3D({ categories, value, onChange, onMovingChange }) {
   const mountRef = useRef(null);
   const [webglReady, setWebglReady] = useState(true);
   const [fallbackPos, setFallbackPos] = useState(() =>
@@ -61,6 +61,19 @@ export default function CategoryWheel3D({ categories, value, onChange }) {
   categoriesRef.current = categories;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onMovingChangeRef = useRef(onMovingChange);
+  onMovingChangeRef.current = onMovingChange;
+  const movingStateRef = useRef(false);
+
+  const setWheelMoving = (moving) => {
+    const next = Boolean(moving);
+    if (movingStateRef.current !== next) {
+      movingStateRef.current = next;
+      if (onMovingChangeRef.current) {
+        onMovingChangeRef.current(next);
+      }
+    }
+  };
 
   const initialIdx = Math.max(0, categories.indexOf(value));
   const physicsRef = useRef({
@@ -187,6 +200,13 @@ export default function CategoryWheel3D({ categories, value, onChange }) {
           }
         }
 
+        const isMovingNow =
+          p.dragging ||
+          p.animatingToTarget ||
+          Math.abs(p.vel) > 0.01 ||
+          Math.abs(p.pos - Math.round(p.pos)) > 0.015;
+        setWheelMoving(isMovingNow);
+
         const centerIdx = Math.round(p.pos);
         if (centerIdx !== p.lastTickIdx) {
           p.lastTickIdx = centerIdx;
@@ -272,9 +292,18 @@ export default function CategoryWheel3D({ categories, value, onChange }) {
             p.vel = 0;
             const snapTarget = Math.round(p.pos);
             p.pos = THREE.MathUtils.lerp(p.pos, snapTarget, 1 - Math.exp(-14 * dt));
+            if (Math.abs(p.pos - snapTarget) < 0.002) {
+              p.pos = snapTarget;
+            }
           }
         }
       }
+      const isMovingNow =
+        p.dragging ||
+        p.animatingToTarget ||
+        Math.abs(p.vel) > 0.01 ||
+        Math.abs(p.pos - Math.round(p.pos)) > 0.015;
+      setWheelMoving(isMovingNow);
       const centerIdx = Math.round(p.pos);
       if (centerIdx !== p.lastTickIdx) {
         p.lastTickIdx = centerIdx;
@@ -299,6 +328,7 @@ export default function CategoryWheel3D({ categories, value, onChange }) {
     p.lastTs = performance.now();
     p.movedDist = 0;
     p.pointerId = e.pointerId;
+    setWheelMoving(true);
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -345,6 +375,7 @@ export default function CategoryWheel3D({ categories, value, onChange }) {
     p.animatingToTarget = true;
     const dir = e.deltaY > 0 ? 1 : -1;
     p.target = Math.round(p.pos) + dir;
+    setWheelMoving(true);
   };
 
   const stepCategory = (dir) => {
@@ -354,6 +385,7 @@ export default function CategoryWheel3D({ categories, value, onChange }) {
     p.vel = 0;
     p.target = Math.round(p.pos) + dir;
     p.animatingToTarget = true;
+    setWheelMoving(true);
   };
 
   const handleKeyDown = (e) => {

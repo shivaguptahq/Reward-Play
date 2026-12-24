@@ -70,7 +70,18 @@
   justify-content: space-between;
   padding-top: 8px;
   padding-bottom: 10px;
-  gap: 16px;
+  gap: 12px;
+}
+
+.qz-select-heading {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: clamp(20px, 5.4vw, 24px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  flex-shrink: 0;
 }
 
 .qz-wheel-area {
@@ -156,8 +167,14 @@
   transition: transform 140ms ease, filter 140ms ease;
 }
 
-.qz-start-btn:active {
+.qz-start-btn:active:not(:disabled) {
   filter: brightness(0.95);
+}
+
+.qz-start-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 /* Loading Screen */

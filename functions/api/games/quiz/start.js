@@ -8,6 +8,7 @@ import {
   loadGameConfigs,
 } from '../../../_lib/gamePlatform.js';
 import {
+  BUILTIN_BY_ID,
   QUIZ_CATEGORIES,
   selectQuizQuestions,
   stripQuestionAnswers,
@@ -58,16 +59,22 @@ export async function onRequestPost(context) {
 
   if (existing && existing.metrics_json) {
     const meta = JSON.parse(existing.metrics_json);
-    if (Array.isArray(meta.questionsPublic)) {
+    const ids = Array.isArray(meta.questionIds)
+      ? meta.questionIds
+      : Array.isArray(meta.questionsPublic)
+      ? meta.questionsPublic.map((q) => q.id)
+      : [];
+    const customQuestions = Array.isArray(meta.questionsPublic)
+      ? meta.questionsPublic.filter((q) => !BUILTIN_BY_ID.has(q.id))
+      : [];
+    if (ids.length > 0) {
       return json({
         ok: true,
         sessionId: existing.session_id,
         category: meta.category || category,
         mode: existing.mode,
-        questionIds: Array.isArray(meta.questionIds)
-          ? meta.questionIds
-          : meta.questionsPublic.map((q) => q.id),
-        questions: meta.questionsPublic,
+        questionIds: ids,
+        ...(customQuestions.length > 0 ? { customQuestions } : {}),
         startedAt: Number(existing.started_at),
       });
     }
@@ -127,13 +134,15 @@ export async function onRequestPost(context) {
       .bind(tgUser.telegramId, sessionId, JSON.stringify({ category, mode }), dayUtc, now),
   ]);
 
+  const customQuestions = questionsPublic.filter((q) => !BUILTIN_BY_ID.has(q.id));
+
   return json({
     ok: true,
     sessionId,
     category,
     mode,
     questionIds: metrics.questionIds,
-    questions: questionsPublic,
+    ...(customQuestions.length > 0 ? { customQuestions } : {}),
     startedAt: now,
     rewardedQuizzesToday: bbCounter.rewardedSessions,
     dailyQuizLimit,

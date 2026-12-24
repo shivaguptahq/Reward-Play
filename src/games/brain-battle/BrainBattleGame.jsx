@@ -11,6 +11,7 @@ import { DiamondArt } from '../../components/art/GameArt.jsx';
 import { GameSettingsSheet } from '../../components/games/GameSettingsSheet.jsx';
 import { BalancePill, Button, Modal, Toast } from '../../components/ui/index.js';
 import CategoryWheel3D from './CategoryWheel3D.jsx';
+import { ensureQuizDataInStorage } from './data.js';
 import {
   QUIZ_WHEEL_CATEGORIES,
   finishQuizSession,
@@ -34,6 +35,8 @@ export default function BrainBattleGame() {
 
   const [phase, setPhase] = useState('home'); // home | loading | playing | result
   const [selectedCategory, setSelectedCategory] = useState(QUIZ_WHEEL_CATEGORIES[0]);
+  const [wheelMoving, setWheelMoving] = useState(false);
+  const [startingQuiz, setStartingQuiz] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [quitConfirmOpen, setQuitConfirmOpen] = useState(false);
   const [bgPaused, setBgPaused] = useState(false);
@@ -62,6 +65,7 @@ export default function BrainBattleGame() {
   const historyGuardPushedRef = useRef(false);
   const isSubmittingAnswerRef = useRef(false);
   const claimLockRef = useRef(false);
+  const startLockRef = useRef(false);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -69,6 +73,7 @@ export default function BrainBattleGame() {
   }, []);
 
   useEffect(() => {
+    ensureQuizDataInStorage();
     audioManager.registerGamePack('brain_battle');
     return () => {
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
@@ -101,6 +106,9 @@ export default function BrainBattleGame() {
     if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
     isSubmittingAnswerRef.current = false;
     claimLockRef.current = false;
+    startLockRef.current = false;
+    setStartingQuiz(false);
+    setWheelMoving(false);
     setQuestions([]);
     setSessionId('');
     setResultData(null);
@@ -148,7 +156,9 @@ export default function BrainBattleGame() {
 
   const startNewQuiz = useCallback(
     async (categoryToPlay = selectedCategory) => {
-      if (claimLockRef.current) return;
+      if (startLockRef.current || claimLockRef.current || wheelMoving) return;
+      startLockRef.current = true;
+      setStartingQuiz(true);
       audioManager.unlockFromGesture();
       audioManager.play('tap');
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
@@ -174,6 +184,8 @@ export default function BrainBattleGame() {
         lastTickTsRef.current = performance.now();
         setTimeLeftMs(QUESTION_DURATION_MS);
         setPhase('playing');
+        startLockRef.current = false;
+        setStartingQuiz(false);
 
         if (!historyGuardPushedRef.current && typeof window !== 'undefined') {
           window.history.pushState({ quizFlow: true }, '');
@@ -182,10 +194,12 @@ export default function BrainBattleGame() {
       } catch (err) {
         audioManager.play('error');
         showToast(err?.message || 'Unable to start quiz.');
+        startLockRef.current = false;
+        setStartingQuiz(false);
         setPhase('home');
       }
     },
-    [selectedCategory, showToast]
+    [selectedCategory, showToast, wheelMoving]
   );
 
   const loadResultPreview = useCallback(async (sid) => {
@@ -215,10 +229,13 @@ export default function BrainBattleGame() {
       setLockedAnswer(timedOut || optIdx === null ? -1 : optIdx);
 
       try {
+        const chosenText =
+          !timedOut && optIdx !== null ? questions[qIndex]?.options?.[optIdx] ?? null : null;
         const res = await submitQuizAnswer({
           sessionId,
           questionIndex: qIndex,
           selectedOption: timedOut ? null : optIdx,
+          selectedOptionText: chosenText,
           timedOut,
         });
 
@@ -429,14 +446,16 @@ export default function BrainBattleGame() {
         </div>
       </header>
 
-      {/* Category Screen (3D Wheel + Start Now) */}
+      {/* Category Screen (Select Category Heading + 3D Wheel + Start Now) */}
       {phase === 'home' && (
         <main className="qz-category-screen">
+          <h1 className="qz-select-heading">Select Category</h1>
           <div className="qz-wheel-area">
             <CategoryWheel3D
               categories={QUIZ_WHEEL_CATEGORIES}
               value={selectedCategory}
               onChange={setSelectedCategory}
+              onMovingChange={setWheelMoving}
             />
           </div>
 
@@ -444,10 +463,11 @@ export default function BrainBattleGame() {
             <motion.button
               type="button"
               className="qz-start-btn"
-              whileTap={{ scale: 0.96 }}
+              disabled={wheelMoving || startingQuiz}
+              whileTap={!wheelMoving && !startingQuiz ? { scale: 0.96 } : undefined}
               onClick={() => startNewQuiz(selectedCategory)}
             >
-              Start Now
+              {startingQuiz ? 'Starting...' : 'Start Now'}
             </motion.button>
           </div>
         </main>

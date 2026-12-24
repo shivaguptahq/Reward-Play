@@ -37,7 +37,7 @@ export const BUILTIN_QUIZ_BANK = [
   ...QUIZ_DATA_PART_3,
 ].map(hydrateTuple);
 
-const BUILTIN_BY_ID = new Map(BUILTIN_QUIZ_BANK.map((q) => [q.id, q]));
+export const BUILTIN_BY_ID = new Map(BUILTIN_QUIZ_BANK.map((q) => [q.id, q]));
 
 function seededHash(str) {
   let h = 2166136261;

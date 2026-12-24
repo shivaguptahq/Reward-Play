@@ -11,6 +11,7 @@ import {
   QUIZ_CATEGORIES,
   ensureQuizDataInStorage,
   getCategoryQuestionsFromStorage,
+  getQuizQuestionLookupMap,
 } from './data.js';
 
 export const QUIZ_WHEEL_CATEGORIES = QUIZ_CATEGORIES;
@@ -100,10 +101,45 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
     };
   }
 
-  return apiRequest('/api/games/quiz/start', {
+  const res = await apiRequest('/api/games/quiz/start', {
     method: 'POST',
     body: { sessionId, category: normalizedCat, mode },
   });
+
+  const lookup = getQuizQuestionLookupMap();
+  const customMap = new Map(
+    Array.isArray(res?.customQuestions) ? res.customQuestions.map((q) => [q.id, q]) : []
+  );
+  const ids = Array.isArray(res?.questionIds)
+    ? res.questionIds
+    : Array.isArray(res?.questions)
+    ? res.questions.map((q) => q.id)
+    : [];
+
+  const hydratedQuestions = ids.map((id, index) => {
+    const custom = customMap.get(id);
+    const localQ = lookup.get(id);
+    const fallbackQ = Array.isArray(res?.questions)
+      ? res.questions.find((q) => q.id === id)
+      : null;
+    const source = custom || localQ || fallbackQ;
+    if (!source || !Array.isArray(source.options) || source.options.length !== 4) {
+      throw new Error('Unable to load quiz questions from local storage.');
+    }
+    return {
+      index,
+      id: source.id,
+      category: source.category || normalizedCat,
+      text: source.text,
+      options: fisherYatesShuffle(source.options),
+    };
+  });
+
+  return {
+    ...res,
+    questionIds: ids,
+    questions: hydratedQuestions,
+  };
 }
 
 export async function submitQuizAnswer({
