@@ -1,13 +1,17 @@
-// Web Audio API sound & music controller for Zombie Survival.
-// Zero commercial audio files; starts only after user interaction; stops immediately on pause/hidden/exit.
+// Hybrid Web Audio API controller combining CC0 Kenney .ogg SFX + synthesized groans, heartbeat & night ambience.
+// Starts strictly after user gesture; pauses/stops cleanly on pause, portrait lock, hidden tab, or exit.
+
+import { getSfxUrls } from './sprites.js';
 
 class ZombieAudioEngine {
   constructor() {
     this.ctx = null;
+    this.buffers = new Map();
+    this.loadingBuffers = false;
     this.settings = { soundEffects: true, music: true, vibration: true };
     this.musicTimer = null;
-    this.musicStep = 0;
     this.ambienceTimer = null;
+    this.musicStep = 0;
     this.isPlayingMusic = false;
   }
 
@@ -28,7 +32,44 @@ class ZombieAudioEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    this.preloadSfxBuffers();
     return this.ctx;
+  }
+
+  preloadSfxBuffers() {
+    if (this.loadingBuffers || !this.ctx || typeof fetch !== 'function') return;
+    this.loadingBuffers = true;
+    const urls = getSfxUrls();
+    for (const [key, url] of Object.entries(urls)) {
+      if (!url) continue;
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((buf) => (buf && this.ctx ? this.ctx.decodeAudioData(buf) : null))
+        .then((decoded) => {
+          if (decoded) this.buffers.set(key, decoded);
+        })
+        .catch(() => {});
+    }
+  }
+
+  playSample(key, gainVal = 0.24, rate = 1.0) {
+    if (!this.settings.soundEffects) return false;
+    const ctx = this.ctx;
+    const buf = this.buffers.get(key);
+    if (!ctx || ctx.state !== 'running' || !buf) return false;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      const g = ctx.createGain();
+      g.gain.value = gainVal;
+      src.connect(g);
+      g.connect(ctx.destination);
+      src.start();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   vibrate(ms = 14) {
@@ -68,43 +109,99 @@ class ZombieAudioEngine {
 
   playTap() {
     this.unlock();
-    this.playTone({ freq: 520, freqEnd: 620, duration: 0.055, type: 'sine', gain: 0.05 });
+    if (!this.playSample('select', 0.22, 1.05)) {
+      this.playTone({ freq: 520, freqEnd: 620, duration: 0.05, type: 'sine', gain: 0.05 });
+    }
   }
 
   playJump() {
-    this.playTone({ freq: 240, freqEnd: 460, duration: 0.11, type: 'triangle', gain: 0.075 });
+    if (!this.playSample('jump', 0.22, 1.02)) {
+      this.playTone({ freq: 240, freqEnd: 460, duration: 0.11, type: 'triangle', gain: 0.075 });
+    }
   }
 
   playLand() {
-    this.playTone({ freq: 130, freqEnd: 65, duration: 0.07, type: 'sine', gain: 0.065 });
+    if (!this.playSample('bump', 0.14, 0.85)) {
+      this.playTone({ freq: 120, freqEnd: 60, duration: 0.06, type: 'sine', gain: 0.055 });
+    }
   }
 
   playFootstep() {
-    this.playTone({ freq: 110, freqEnd: 80, duration: 0.035, type: 'triangle', gain: 0.025 });
+    if (!this.settings.soundEffects) return;
+    const jitter = 0.92 + Math.random() * 0.16;
+    this.playTone({ freq: 105 * jitter, freqEnd: 72, duration: 0.032, type: 'triangle', gain: 0.022 });
+  }
+
+  playPickupLantern() {
+    if (!this.playSample('coin', 0.24, 1.06)) {
+      this.playTone({ freq: 580, freqEnd: 880, duration: 0.1, type: 'sine', gain: 0.06 });
+    }
+  }
+
+  playPickupPower() {
+    this.vibrate(18);
+    if (!this.playSample('magic', 0.28, 1.0)) {
+      this.playTone({ freq: 440, freqEnd: 880, duration: 0.18, type: 'triangle', gain: 0.07 });
+    }
+  }
+
+  playCrumble() {
+    this.vibrate(12);
+    if (!this.playSample('disappear', 0.22, 0.9)) {
+      this.playTone({ freq: 140, freqEnd: 70, duration: 0.14, type: 'sawtooth', gain: 0.04 });
+    }
   }
 
   playLever() {
     this.vibrate(18);
-    this.playTone({ freq: 380, freqEnd: 590, duration: 0.12, type: 'square', gain: 0.05 });
+    if (!this.playSample('select', 0.28, 0.82)) {
+      this.playTone({ freq: 380, freqEnd: 590, duration: 0.12, type: 'square', gain: 0.05 });
+    }
   }
 
   playGate() {
     this.vibrate(20);
-    this.playTone({ freq: 160, freqEnd: 240, duration: 0.22, type: 'sawtooth', gain: 0.045 });
+    if (!this.playSample('bump', 0.26, 0.65)) {
+      this.playTone({ freq: 160, freqEnd: 240, duration: 0.22, type: 'sawtooth', gain: 0.045 });
+    }
+  }
+
+  playShieldBreak() {
+    this.vibrate(32);
+    if (!this.playSample('hurt', 0.24, 1.15)) {
+      this.playTone({ freq: 320, freqEnd: 120, duration: 0.18, type: 'sawtooth', gain: 0.065 });
+    }
+  }
+
+  playGroan(proximity = 0.4) {
+    if (!this.settings.soundEffects) return;
+    const vol = Math.max(0.02, Math.min(0.065, 0.02 + proximity * 0.045));
+    const base = 78 + Math.random() * 18;
+    this.playTone({ freq: base, freqEnd: base * 0.72, duration: 0.34, type: 'sawtooth', gain: vol });
+  }
+
+  playHeartbeat(proximity = 0.5) {
+    if (!this.settings.soundEffects) return;
+    const vol = Math.max(0.025, Math.min(0.07, 0.025 + proximity * 0.045));
+    this.playTone({ freq: 68, freqEnd: 48, duration: 0.08, type: 'sine', gain: vol });
   }
 
   playTick() {
-    this.playTone({ freq: 680, freqEnd: 640, duration: 0.04, type: 'sine', gain: 0.04 });
+    this.playTone({ freq: 700, freqEnd: 660, duration: 0.04, type: 'sine', gain: 0.04 });
   }
 
   playCaught() {
     this.vibrate(40);
-    this.playTone({ freq: 240, freqEnd: 95, duration: 0.28, type: 'sawtooth', gain: 0.075 });
+    if (!this.playSample('hurt', 0.3, 0.85)) {
+      this.playTone({ freq: 240, freqEnd: 95, duration: 0.28, type: 'sawtooth', gain: 0.075 });
+    }
   }
 
   playWin() {
     this.vibrate(28);
-    this.playTone({ freq: 523.25, freqEnd: 783.99, duration: 0.22, type: 'triangle', gain: 0.08 });
+    if (!this.playSample('magic', 0.3, 1.12)) {
+      this.playTone({ freq: 523.25, freqEnd: 783.99, duration: 0.22, type: 'triangle', gain: 0.08 });
+    }
   }
 
   startMusic() {
@@ -112,7 +209,8 @@ class ZombieAudioEngine {
     const ctx = this.unlock();
     if (!ctx) return;
     this.isPlayingMusic = true;
-    const notes = [146.83, 174.61, 164.81, 130.81, 146.83, 196, 174.61, 130.81];
+    // Low tense minor pulse
+    const notes = [110.0, 130.81, 123.47, 98.0, 110.0, 146.83, 130.81, 98.0];
     this.musicTimer = setInterval(() => {
       if (!this.settings.music || !this.ctx || this.ctx.state !== 'running') return;
       const f = notes[this.musicStep % notes.length];
@@ -123,16 +221,37 @@ class ZombieAudioEngine {
         const g = this.ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(f, now);
-        g.gain.setValueAtTime(0.025, now);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+        g.gain.setValueAtTime(0.022, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
         osc.connect(g);
         g.connect(this.ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.38);
+        osc.stop(now + 0.44);
       } catch {
         // ignore
       }
-    }, 460);
+    }, 520);
+
+    // Soft distant cricket chirp / night breeze texture
+    this.ambienceTimer = setInterval(() => {
+      if (!this.settings.music || !this.ctx || this.ctx.state !== 'running') return;
+      if (Math.random() > 0.6) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(3400 + Math.random() * 400, now);
+        g.gain.setValueAtTime(0.005, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+        osc.connect(g);
+        g.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      } catch {
+        // ignore
+      }
+    }, 1800);
   }
 
   stopMusic() {

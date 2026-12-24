@@ -1,275 +1,517 @@
-// 2D horror-night Canvas renderer for Zombie Survival: parallax night, torch-bearing hero,
-// 3 cartoon-horror zombies, interactive glowing objects, and left-edge proximity glow.
+// 2D Sprite & Tile Canvas Renderer for Zombie Survival (100% CC0 Kenney sprites & parallax horror night).
 
-import { LOGICAL_HEIGHT, PHYSICS } from './constants.js';
+import { LOGICAL_HEIGHT } from './constants.js';
+import { getImage } from './sprites.js';
 
-export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
-  const { level, player, zombies, camX } = sim;
-  const t = nowMs / 1000;
+const STAR_FIELD = Array.from({ length: 34 }, (_, i) => ({
+  rx: ((i * 197 + 31) % 1000) / 1000,
+  ry: ((i * 313 + 17) % 440) / 1000,
+  r: 0.7 + ((i * 13) % 11) * 0.12,
+  phase: i * 0.85,
+}));
 
-  // 1. Sky + Moon + Drifting Clouds
-  const sky = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-  sky.addColorStop(0, '#090C20');
-  sky.addColorStop(0.58, '#221743');
-  sky.addColorStop(1, '#122230');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, viewWidth, LOGICAL_HEIGHT);
-
-  const moonX = viewWidth * 0.82 - camX * 0.02;
-  const moonY = 66;
-  const moonGlow = ctx.createRadialGradient(moonX, moonY, 16, moonX, moonY, 92);
-  moonGlow.addColorStop(0, 'rgba(226, 232, 240, 0.32)');
-  moonGlow.addColorStop(1, 'rgba(226, 232, 240, 0)');
-  ctx.fillStyle = moonGlow;
-  ctx.beginPath();
-  ctx.arc(moonX, moonY, 92, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#F1F5F9';
-  ctx.beginPath();
-  ctx.arc(moonX, moonY, 27, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Drifting clouds
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
-  for (let i = 0; i < 5; i++) {
-    const cx = ((i * 220 - t * 9 - camX * 0.05) % (viewWidth + 180) + (viewWidth + 180)) % (viewWidth + 180) - 90;
-    const cy = 50 + (i % 3) * 28;
-    ctx.beginPath();
-    ctx.roundRect(cx, cy, 110 + (i % 2) * 34, 20, 10);
-    ctx.fill();
+function drawParallaxLayer(ctx, img, scrollX, yBottom, drawH, viewWidth) {
+  if (!img || !img.width || !img.height) return;
+  const drawW = (img.width / img.height) * drawH;
+  if (drawW <= 1) return;
+  const offset = -((scrollX % drawW + drawW) % drawW);
+  for (let x = offset; x < viewWidth + drawW; x += drawW - 1) {
+    ctx.drawImage(img, x, yBottom - drawH, drawW, drawH);
   }
+}
 
-  // 2. Distant hills (parallax 0.16)
-  ctx.fillStyle = '#151936';
-  ctx.beginPath();
-  ctx.moveTo(0, LOGICAL_HEIGHT);
-  for (let x = -40; x <= viewWidth + 80; x += 40) {
-    const worldSample = x + camX * 0.16;
-    const hillY = 236 - Math.sin(worldSample * 0.008) * 26 - Math.cos(worldSample * 0.017) * 14;
-    ctx.lineTo(x, hillY);
+function drawTiledGround(ctx, p) {
+  const tile = 32;
+  const cols = Math.ceil(p.w / tile);
+  const rows = Math.ceil(p.h / tile);
+
+  const tl = getImage('tiles/terrain_grass_block_top_left.png');
+  const tm = getImage('tiles/terrain_grass_block_top.png');
+  const tr = getImage('tiles/terrain_grass_block_top_right.png');
+  const ml = getImage('tiles/terrain_grass_block_left.png');
+  const mm = getImage('tiles/terrain_grass_block_center.png');
+  const mr = getImage('tiles/terrain_grass_block_right.png');
+
+  if (!tl || !tm || !tr || !ml || !mm || !mr) return;
+
+  for (let row = 0; row < rows; row++) {
+    const dy = p.y + row * tile;
+    const isTop = row === 0;
+    for (let col = 0; col < cols; col++) {
+      const dx = p.x + col * tile;
+      const wClip = Math.min(tile, p.x + p.w - dx);
+      const isLeft = col === 0;
+      const isRight = col === cols - 1;
+      const img = isTop
+        ? (isLeft ? tl : isRight ? tr : tm)
+        : (isLeft ? ml : isRight ? mr : mm);
+
+      if (wClip < tile && !isRight) {
+        const sw = Math.max(1, Math.round((wClip / tile) * img.width));
+        ctx.drawImage(img, 0, 0, sw, img.height, dx, dy, wClip, tile);
+      } else if (isRight && wClip < tile) {
+        // Align right cap neatly to right edge of platform
+        ctx.drawImage(img, p.x + p.w - tile, dy, tile, tile);
+      } else {
+        ctx.drawImage(img, dx, dy, tile, tile);
+      }
+    }
   }
-  ctx.lineTo(viewWidth + 80, LOGICAL_HEIGHT);
-  ctx.closePath();
-  ctx.fill();
+}
 
-  // 3. Dead trees & ruined houses silhouette (parallax 0.36)
-  ctx.fillStyle = '#12182B';
-  for (let idx = 0; idx < 16; idx++) {
-    const sx = idx * 240 - camX * 0.36;
-    if (sx < -120 || sx > viewWidth + 120) continue;
-    if (idx % 3 === 1) {
-      // Ruined gable house silhouette
-      ctx.fillRect(sx, 232, 64, 68);
-      ctx.beginPath();
-      ctx.moveTo(sx - 6, 234);
-      ctx.lineTo(sx + 32, 202);
-      ctx.lineTo(sx + 70, 234);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
-      ctx.fillRect(sx + 24, 248, 12, 16);
-      ctx.fillStyle = '#12182B';
+function drawHorizontalStrip(ctx, x, y, w, h, leftImg, midImg, rightImg) {
+  if (!leftImg || !midImg || !rightImg) return;
+  const segW = Math.min(32, w / 2);
+  ctx.drawImage(leftImg, x, y, segW, h);
+  const midStart = x + segW;
+  const midEnd = x + w - segW;
+  for (let mx = midStart; mx < midEnd - 0.5; mx += segW) {
+    const sliceW = Math.min(segW, midEnd - mx);
+    if (sliceW < segW) {
+      const sw = Math.max(1, Math.round((sliceW / segW) * midImg.width));
+      ctx.drawImage(midImg, 0, 0, sw, midImg.height, mx, y, sliceW, h);
     } else {
-      // Crooked dead tree silhouette
-      ctx.fillRect(sx + 18, 224, 10, 74);
-      ctx.fillRect(sx + 6, 236, 16, 5);
-      ctx.fillRect(sx + 24, 228, 18, 5);
+      ctx.drawImage(midImg, mx, y, segW, h);
+    }
+  }
+  ctx.drawImage(rightImg, x + w - segW, y, segW, h);
+}
+
+function drawTiledPlank(ctx, x, y, w, h, isCrumble, shakeOffsetX, shakeTimer) {
+  const bridge = getImage(isCrumble ? 'tiles/bridge_logs.png' : 'tiles/bridge.png');
+  const plank = getImage('tiles/block_plank.png');
+  if (!bridge && !plank) return;
+  const img = bridge || plank;
+  const tileW = 32;
+  const drawY = y;
+  const drawX = x + shakeOffsetX;
+  for (let px = 0; px < w; px += tileW) {
+    const slice = Math.min(tileW, w - px);
+    if (slice < tileW) {
+      const sw = Math.max(1, Math.round((slice / tileW) * img.width));
+      ctx.drawImage(img, 0, 0, sw, img.height, drawX + px, drawY, slice, 28);
+    } else {
+      ctx.drawImage(img, drawX + px, drawY, tileW, 28);
     }
   }
 
-  // 4. Low green-grey fog band
-  const fogGrad = ctx.createLinearGradient(0, 250, 0, LOGICAL_HEIGHT);
-  fogGrad.addColorStop(0, 'rgba(134, 179, 160, 0)');
-  fogGrad.addColorStop(0.6, 'rgba(134, 179, 160, 0.14)');
-  fogGrad.addColorStop(1, 'rgba(134, 179, 160, 0.24)');
-  ctx.fillStyle = fogGrad;
-  ctx.fillRect(0, 250, viewWidth, LOGICAL_HEIGHT - 250);
-
-  // WORLD SPACE LAYER
-  ctx.save();
-  ctx.translate(-camX, 0);
-
-  // Playable ground & stone ledges (safe ground has a distinct light top edge)
-  for (const p of level.platforms) {
-    if (p.x + p.w < camX - 40 || p.x > camX + viewWidth + 40) continue;
-    ctx.fillStyle = p.kind === 'stone' ? '#334155' : '#1E293B';
-    ctx.fillRect(p.x, p.y, p.w, p.h);
-    ctx.fillStyle = p.kind === 'stone' ? '#CBD5E1' : '#94A3B8';
-    ctx.fillRect(p.x, p.y, p.w, 4);
-  }
-
-  // Decorative gravestones
-  for (const prop of level.props || []) {
-    if (prop.x + prop.w < camX - 20 || prop.x > camX + viewWidth + 20) continue;
-    ctx.fillStyle = '#475569';
+  // Visual warning fracture cues & ember edge on crumbling planks
+  if (isCrumble) {
+    ctx.strokeStyle = shakeTimer > 0 ? '#FCA5A5' : 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = shakeTimer > 0 ? 1.8 : 1.2;
     ctx.beginPath();
-    ctx.roundRect(prop.x, prop.y - prop.h, prop.w, prop.h, [10, 10, 0, 0]);
-    ctx.fill();
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillRect(prop.x + 6, prop.y - prop.h + 10, prop.w - 12, 3);
+    ctx.moveTo(drawX + w * 0.28, drawY + 2);
+    ctx.lineTo(drawX + w * 0.34, drawY + 11);
+    ctx.lineTo(drawX + w * 0.29, drawY + h - 2);
+    ctx.moveTo(drawX + w * 0.68, drawY + 2);
+    ctx.lineTo(drawX + w * 0.62, drawY + 10);
+    ctx.lineTo(drawX + w * 0.7, drawY + h - 2);
+    ctx.stroke();
   }
+}
 
-  // Interactive Levers (soft glow before pulled)
+function drawWorldProps(ctx, level, camX, viewWidth) {
+  for (const prop of level.props || []) {
+    if (prop.x + prop.w < camX - 40 || prop.x > camX + viewWidth + 40) continue;
+    const keyMap = {
+      fence: 'tiles/fence.png',
+      fence_broken: 'tiles/fence_broken.png',
+      grass: 'tiles/grass.png',
+      rock: 'tiles/rock.png',
+      bush: 'tiles/bush.png',
+      sign_right: 'tiles/sign_right.png',
+      sign_exit: 'tiles/sign_exit.png',
+    };
+    const img = getImage(keyMap[prop.type]);
+    if (img) {
+      ctx.drawImage(img, prop.x, prop.y - prop.h, prop.w, prop.h);
+    }
+  }
+}
+
+function drawLeversAndGates(ctx, level, tSec) {
   for (const lever of level.levers || []) {
+    const img = getImage(lever.pulled ? 'tiles/lever_right.png' : 'tiles/lever_left.png');
+    const pulse = 0.5 + 0.5 * Math.sin(tSec * 4.5);
     if (!lever.pulled) {
-      const aura = ctx.createRadialGradient(lever.x, lever.y - 22, 4, lever.x, lever.y - 22, 30);
-      aura.addColorStop(0, 'rgba(251, 146, 60, 0.48)');
-      aura.addColorStop(1, 'rgba(251, 146, 60, 0)');
-      ctx.fillStyle = aura;
+      const halo = ctx.createRadialGradient(lever.x, lever.y - 16, 2, lever.x, lever.y - 16, 26);
+      halo.addColorStop(0, `rgba(251, 146, 60, ${0.42 + pulse * 0.2})`);
+      halo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(lever.x, lever.y - 22, 30, 0, Math.PI * 2);
+      ctx.arc(lever.x, lever.y - 16, 26, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(lever.x - 14, lever.y - 8, 28, 8);
-    ctx.strokeStyle = lever.pulled ? '#4ADE80' : '#FB923C';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(lever.x, lever.y - 8);
-    ctx.lineTo(lever.pulled ? lever.x + 12 : lever.x - 12, lever.y - 34);
-    ctx.stroke();
-    ctx.fillStyle = lever.pulled ? '#4ADE80' : '#FACC15';
-    ctx.beginPath();
-    ctx.arc(lever.pulled ? lever.x + 12 : lever.x - 12, lever.y - 34, 6, 0, Math.PI * 2);
-    ctx.fill();
+    if (img) {
+      ctx.drawImage(img, lever.x - 16, lever.y - 32, 32, 32);
+    }
   }
 
-  // Gates
   for (const gate of level.gates || []) {
-    const visibleH = Math.max(8, gate.h - (gate.openOffset || 0));
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(gate.x, gate.y, gate.w, visibleH);
-    ctx.fillStyle = gate.isOpen ? '#4ADE80' : '#FB923C';
-    ctx.fillRect(gate.x + 4, gate.y + 6, gate.w - 8, Math.max(4, visibleH - 12));
-  }
+    const visibleH = Math.max(0, gate.h - (gate.openOffset || 0));
+    if (visibleH <= 2) continue;
 
-  // Finish Gate & Flag
-  const fx = level.finishX;
-  const fy = level.floorY;
-  const finishAura = ctx.createRadialGradient(fx + 14, fy - 48, 8, fx + 14, fy - 48, 64);
-  finishAura.addColorStop(0, 'rgba(250, 204, 21, 0.35)');
-  finishAura.addColorStop(1, 'rgba(250, 204, 21, 0)');
-  ctx.fillStyle = finishAura;
-  ctx.beginPath();
-  ctx.arc(fx + 14, fy - 48, 64, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#F8FAFC';
-  ctx.fillRect(fx, fy - 96, 6, 96);
-  ctx.fillStyle = '#FACC15';
-  ctx.beginPath();
-  ctx.moveTo(fx + 6, fy - 96);
-  ctx.lineTo(fx + 44, fy - 82);
-  ctx.lineTo(fx + 6, fy - 68);
-  ctx.closePath();
-  ctx.fill();
-
-  // Pursuing Zombies (3 distinct cartoon-horror styles, no gore)
-  for (const z of zombies) {
-    const bob = Math.sin(t * 7 + z.animOffset) * 2.5;
-    const skin = z.kind === 'tall' ? '#7BB696' : z.kind === 'crawler' ? '#6EE7B7' : '#84A98C';
-    const coat = z.kind === 'tall' ? '#334155' : '#3F3F46';
+    const topImg = getImage(gate.isOpen ? 'tiles/door_open_top.png' : 'tiles/door_closed_top.png');
+    const bodyImg = getImage(gate.isOpen ? 'tiles/door_open.png' : 'tiles/door_closed.png');
+    const tileH = 32;
+    const drawBaseY = gate.y;
 
     ctx.save();
-    ctx.translate(z.x, z.y + (z.state === 'crawl' ? 2 : bob));
-
-    // Body / coat
-    ctx.fillStyle = coat;
     ctx.beginPath();
-    ctx.roundRect(-z.w / 2, -z.h + 14, z.w, z.h - 14, 6);
-    ctx.fill();
+    ctx.rect(gate.x - 2, gate.y, gate.w + 4, visibleH);
+    ctx.clip();
 
-    // Head
-    ctx.fillStyle = skin;
-    ctx.beginPath();
-    ctx.arc(2, -z.h + 10, z.kind === 'crawler' ? 9 : 10, 0, Math.PI * 2);
-    ctx.fill();
+    if (topImg) {
+      ctx.drawImage(topImg, gate.x, drawBaseY, gate.w, tileH);
+    }
+    if (bodyImg) {
+      for (let gy = drawBaseY + tileH; gy < gate.y + visibleH + tileH; gy += tileH) {
+        ctx.drawImage(bodyImg, gate.x, gy, gate.w, tileH);
+      }
+    }
 
-    // Glowing eyes
-    ctx.fillStyle = '#FDE047';
-    ctx.beginPath();
-    ctx.arc(6, -z.h + 9, 2.3, 0, Math.PI * 2);
-    ctx.fill();
+    if (gate.requiresKey && !gate.isOpen) {
+      const lockImg = getImage('tiles/lock_yellow.png');
+      if (lockImg) {
+        ctx.drawImage(lockImg, gate.x + 2, gate.y + visibleH * 0.36, 24, 24);
+      }
+    }
+    ctx.restore();
+  }
+}
 
-    // Outstretched zombie arm
-    ctx.fillStyle = skin;
-    ctx.fillRect(4, -z.h + 20, 14, 5);
+function drawCollectibles(ctx, level, camX, viewWidth, tSec) {
+  const torchFrame = Math.floor(tSec * 7) % 2 === 0 ? 'tiles/torch_on_a.png' : 'tiles/torch_on_b.png';
+  const lanternImg = getImage(torchFrame);
+  const speedImg = getImage('items/pickup_speed.png');
+  const shieldImg = getImage('items/pickup_shield.png');
+  const keyImg = getImage('tiles/key_yellow.png');
+
+  for (const item of level.collectibles || []) {
+    if (item.collected) continue;
+    if (item.x < camX - 40 || item.x > camX + viewWidth + 40) continue;
+
+    const bob = Math.sin(tSec * 4.2 + item.x * 0.03) * 3;
+    const cy = item.y + bob;
+
+    if (item.type === 'lantern') {
+      const halo = ctx.createRadialGradient(item.x, cy - 3, 2, item.x, cy - 3, 22);
+      halo.addColorStop(0, 'rgba(251, 191, 36, 0.55)');
+      halo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(item.x, cy - 3, 22, 0, Math.PI * 2);
+      ctx.fill();
+      if (lanternImg) ctx.drawImage(lanternImg, item.x - 13, cy - 14, 26, 26);
+    } else if (item.type === 'speed') {
+      const halo = ctx.createRadialGradient(item.x, cy, 3, item.x, cy, 24);
+      halo.addColorStop(0, 'rgba(245, 158, 11, 0.52)');
+      halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(item.x, cy, 24, 0, Math.PI * 2);
+      ctx.fill();
+      if (speedImg) ctx.drawImage(speedImg, item.x - 14, cy - 14, 28, 28);
+    } else if (item.type === 'shield') {
+      const halo = ctx.createRadialGradient(item.x, cy, 3, item.x, cy, 24);
+      halo.addColorStop(0, 'rgba(56, 189, 248, 0.52)');
+      halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(item.x, cy, 24, 0, Math.PI * 2);
+      ctx.fill();
+      if (shieldImg) ctx.drawImage(shieldImg, item.x - 14, cy - 14, 28, 28);
+    } else if (item.type === 'key') {
+      const halo = ctx.createRadialGradient(item.x, cy, 3, item.x, cy, 26);
+      halo.addColorStop(0, 'rgba(250, 204, 21, 0.62)');
+      halo.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(item.x, cy, 26, 0, Math.PI * 2);
+      ctx.fill();
+      if (keyImg) ctx.drawImage(keyImg, item.x - 15, cy - 15, 30, 30);
+    }
+  }
+}
+
+function drawFinishFlag(ctx, finishX, floorY, tSec) {
+  const flagImg = getImage(Math.floor(tSec * 4) % 2 === 0 ? 'tiles/flag_green_a.png' : 'tiles/flag_green_b.png');
+  const halo = ctx.createRadialGradient(finishX, floorY - 34, 4, finishX, floorY - 34, 44);
+  halo.addColorStop(0, 'rgba(74, 222, 128, 0.4)');
+  halo.addColorStop(1, 'rgba(74, 222, 128, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(finishX, floorY - 34, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (flagImg) {
+    ctx.drawImage(flagImg, finishX - 24, floorY - 58, 48, 58);
+  }
+}
+
+function pickHeroSpriteKey(sim, tSec) {
+  const p = sim.player;
+  const st = p.animState;
+  if (st === 'victory') return Math.floor(tSec * 6) % 2 === 0 ? 'hero/victory0.png' : 'hero/victory1.png';
+  if (st === 'caught') return Math.floor(tSec * 8) % 2 === 0 ? 'hero/caught0.png' : 'hero/caught1.png';
+  if (st === 'jump') return 'hero/jump.png';
+  if (st === 'fall') return 'hero/fall.png';
+  if (st === 'land') return 'hero/land.png';
+  if (st === 'crouch') return 'hero/crouch.png';
+  if (st === 'push') return Math.floor(tSec * 7) % 2 === 0 ? 'hero/push0.png' : 'hero/push1.png';
+  if (st === 'run') {
+    if (sim.speedBoostLeftSec > 0) {
+      const rIdx = Math.floor(p.animTime * 11) % 3;
+      return `hero/run${rIdx}.png`;
+    }
+    const wIdx = Math.floor(p.animTime * 11) % 8;
+    return `hero/walk${wIdx}.png`;
+  }
+  return 'hero/idle.png';
+}
+
+function drawHero(ctx, sim, tSec) {
+  const p = sim.player;
+  const img = getImage(pickHeroSpriteKey(sim, tSec));
+  if (!img) return;
+
+  // Flicker during brief post-shield invulnerability
+  if (sim.invulnLeftSec > 0 && Math.floor(tSec * 16) % 2 === 0) {
+    ctx.globalAlpha = 0.45;
+  }
+
+  // Normalized hero PNGs are 96x120 (ratio 0.8) with soles resting at bottom pixel!
+  const drawH = p.crouching ? 44 : 54;
+  const drawW = (img.width / img.height) * drawH;
+
+  // Speed-boost golden-orange trail
+  if (sim.speedBoostLeftSec > 0 && Math.abs(p.vx) > 60) {
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.translate(p.x - p.facing * 11, p.y);
+    ctx.scale(p.facing, 1);
+    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
     ctx.restore();
   }
 
-  // Hero: 2D survivor in hooded orange jacket, backpack, and warm torch
-  const heroH = player.crouching ? PHYSICS.playerCrouchH : PHYSICS.playerStandH;
-  const runStride = player.grounded && Math.abs(player.vx) > 20 ? Math.sin(player.animTime * 14) * 5 : 0;
-  const squashY = player.landSquashTimer > 0 ? 0.88 : 1;
-
   ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.scale(player.facing, squashY);
-
-  // Torch radial glow
-  const torchX = 16;
-  const torchY = -heroH + 18;
-  const torchGlow = ctx.createRadialGradient(torchX, torchY, 4, torchX, torchY, 74);
-  torchGlow.addColorStop(0, 'rgba(253, 186, 116, 0.38)');
-  torchGlow.addColorStop(1, 'rgba(253, 186, 116, 0)');
-  ctx.fillStyle = torchGlow;
-  ctx.beginPath();
-  ctx.arc(torchX, torchY, 74, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Backpack
-  ctx.fillStyle = '#78350F';
-  ctx.beginPath();
-  ctx.roundRect(-14, -heroH + 14, 9, heroH - 22, 4);
-  ctx.fill();
-
-  // Legs
-  ctx.fillStyle = '#1E293B';
-  ctx.fillRect(-7 + runStride, -14, 6, 14);
-  ctx.fillRect(1 - runStride, -14, 6, 14);
-
-  // Hooded orange jacket torso
-  ctx.fillStyle = '#FB923C';
-  ctx.beginPath();
-  ctx.roundRect(-10, -heroH + 12, 20, heroH - 22, 6);
-  ctx.fill();
-
-  // Hood / Face
-  ctx.fillStyle = '#FDBA74';
-  ctx.beginPath();
-  ctx.arc(2, -heroH + 9, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#0F172A';
-  ctx.beginPath();
-  ctx.arc(6, -heroH + 8, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Torch handle + flame
-  ctx.fillStyle = '#92400E';
-  ctx.fillRect(10, torchY, 6, 10);
-  ctx.fillStyle = '#FACC15';
-  ctx.beginPath();
-  ctx.arc(13, torchY - 2, 4 + Math.sin(t * 18) * 0.7, 0, Math.PI * 2);
-  ctx.fill();
-
+  ctx.translate(p.x, p.y);
+  ctx.scale(p.facing || 1, 1);
+  ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
   ctx.restore();
-  ctx.restore();
+  ctx.globalAlpha = 1;
 
-  // 5. Foreground subtle fence silhouettes (parallax 1.2)
-  ctx.fillStyle = 'rgba(7, 10, 22, 0.72)';
-  for (let i = 0; i < 16; i++) {
-    const fxScreen = ((i * 140 - camX * 1.2) % (viewWidth + 140) + (viewWidth + 140)) % (viewWidth + 140) - 40;
-    ctx.fillRect(fxScreen, LOGICAL_HEIGHT - 26, 6, 26);
+  // Active Shield soft aura ring
+  if (sim.hasShield) {
+    const pulse = 0.5 + 0.5 * Math.sin(tSec * 5);
+    ctx.save();
+    ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 + pulse * 0.25})`;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - drawH * 0.46, 18, drawH * 0.54, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawZombie(ctx, z, tSec) {
+  const animT = tSec + (z.animOffset || 0);
+  let frameName = 'walk0.png';
+  if (z.state === 'climb') {
+    frameName = `climb${Math.floor(animT * 6) % 2}.png`;
+  } else if (z.state === 'grab') {
+    frameName = `grab${Math.floor(animT * 9) % 3}.png`;
+  } else {
+    const walkCount = z.kind === 'crawler' ? 4 : 8;
+    frameName = `walk${Math.floor(animT * 7.5) % walkCount}.png`;
   }
 
-  // 6. Left-edge red warning glow when zombies are chasing just off-screen left
+  const img = getImage(`zombies/${z.kind}/${frameName}`) || getImage(`zombies/walker/${frameName}`);
+  if (!img) return;
+
+  const drawH = z.renderH || z.h;
+  const drawW = (img.width / img.height) * drawH;
+
+  ctx.save();
+  ctx.translate(z.x, z.y);
+  ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+  ctx.restore();
+}
+
+export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
+  const tSec = nowMs / 1000;
+  const { level, camX, camY } = sim;
+
+  // Screen shake offset
+  const shakeX = sim.screenShake > 0.1 ? (Math.random() - 0.5) * sim.screenShake * 2 : 0;
+  const shakeY = sim.screenShake > 0.1 ? (Math.random() - 0.5) * sim.screenShake * 1.4 : 0;
+
+  // 1. Horror Night Sky Gradient
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+  skyGrad.addColorStop(0, '#070B1E');
+  skyGrad.addColorStop(0.56, '#151234');
+  skyGrad.addColorStop(1, '#10212D');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, viewWidth, LOGICAL_HEIGHT);
+
+  // Twinkling background stars
+  for (const s of STAR_FIELD) {
+    const alpha = 0.25 + 0.35 * Math.sin(tSec * 2.1 + s.phase);
+    ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(s.rx * viewWidth, s.ry * LOGICAL_HEIGHT, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Pale CC0 Kenney Moon
+  const moonX = viewWidth * 0.78 - camX * 0.025;
+  const moonY = 56;
+  const moonGlow = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, 72);
+  moonGlow.addColorStop(0, 'rgba(241, 245, 224, 0.28)');
+  moonGlow.addColorStop(1, 'rgba(241, 245, 224, 0)');
+  ctx.fillStyle = moonGlow;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 72, 0, Math.PI * 2);
+  ctx.fill();
+
+  const moonImg = getImage('bg/moon_full.png');
+  if (moonImg) {
+    ctx.drawImage(moonImg, moonX - 28, moonY - 28, 56, 56);
+  }
+
+  // Drifting CC0 clouds
+  drawParallaxLayer(ctx, getImage('bg/clouds1.png'), camX * 0.06 + tSec * 6, 130, 62, viewWidth);
+  drawParallaxLayer(ctx, getImage('bg/clouds2.png'), camX * 0.1 + tSec * 4, 146, 54, viewWidth);
+
+  // Far & Mid CC0 Parallax Hills
+  drawParallaxLayer(ctx, getImage('bg/hills_far.png'), camX * 0.16, LOGICAL_HEIGHT - 64, 96, viewWidth);
+  drawParallaxLayer(ctx, getImage('bg/hills_mid.png'), camX * 0.28, LOGICAL_HEIGHT - 44, 84, viewWidth);
+
+  // Midground Dead Trees & Ruined Houses (0.42x parallax)
+  const tree1 = getImage('bg/dead_tree1.png');
+  const tree2 = getImage('bg/dead_tree2.png');
+  const houseTall = getImage('bg/house_tall.png');
+  const houseShort = getImage('bg/house_short.png');
+  const midSpan = 210;
+  const midStart = Math.floor((camX * 0.42) / midSpan) - 1;
+  const midEnd = Math.ceil((camX * 0.42 + viewWidth) / midSpan) + 1;
+  const horizonY = level.floorY - camY * 0.4 - 6;
+
+  for (let i = midStart; i <= midEnd; i++) {
+    const wx = i * midSpan - camX * 0.42;
+    const mod = ((i % 4) + 4) % 4;
+    if (mod === 0 && houseTall) {
+      ctx.drawImage(houseTall, wx, horizonY - 96, 62, 96);
+    } else if (mod === 1 && tree1) {
+      ctx.drawImage(tree1, wx + 22, horizonY - 84, 54, 84);
+    } else if (mod === 2 && houseShort) {
+      ctx.drawImage(houseShort, wx + 10, horizonY - 68, 66, 68);
+    } else if (tree2) {
+      ctx.drawImage(tree2, wx + 16, horizonY - 78, 52, 78);
+    }
+  }
+
+  // Subtle green-grey low fog band (keeps gameplay sharp!)
+  const fogGrad = ctx.createLinearGradient(0, horizonY - 26, 0, horizonY + 26);
+  fogGrad.addColorStop(0, 'rgba(71, 92, 90, 0)');
+  fogGrad.addColorStop(0.55, 'rgba(71, 92, 90, 0.24)');
+  fogGrad.addColorStop(1, 'rgba(71, 92, 90, 0.04)');
+  ctx.fillStyle = fogGrad;
+  ctx.fillRect(0, horizonY - 26, viewWidth, 52);
+
+  // WORLD CAMERA SPACE
+  ctx.save();
+  ctx.translate(-camX + shakeX, -camY + shakeY);
+
+  // Moving platform dashed track hints
+  ctx.save();
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.26)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  for (const p of level.platforms || []) {
+    if (p.kind !== 'moving') continue;
+    ctx.beginPath();
+    if (p.axis === 'x') {
+      const cy = p.baseY + p.h / 2;
+      ctx.moveTo(p.baseX - p.rangeX + p.w / 2, cy);
+      ctx.lineTo(p.baseX + p.rangeX + p.w / 2, cy);
+    } else {
+      const cx = p.baseX + p.w / 2;
+      ctx.moveTo(cx, p.baseY - p.rangeY + 4);
+      ctx.lineTo(cx, p.baseY + p.rangeY + 12);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Platforms (modular tiled earth+grass, horizontal grass, wood planks, moving & crumbling planks)
+  const grassL = getImage('tiles/terrain_grass_horizontal_left.png');
+  const grassM = getImage('tiles/terrain_grass_horizontal_middle.png');
+  const grassR = getImage('tiles/terrain_grass_horizontal_right.png');
+
+  for (const p of level.platforms || []) {
+    if (p.x + p.w < camX - 48 || p.x > camX + viewWidth + 48) continue;
+    if (p.kind === 'earth_grass') {
+      drawTiledGround(ctx, p);
+    } else if (p.kind === 'grass_ledge') {
+      drawHorizontalStrip(ctx, p.x, p.y, p.w, 28, grassL, grassM, grassR);
+    } else if (p.kind === 'wood_plank' || p.kind === 'moving') {
+      drawTiledPlank(ctx, p.x, p.y, p.w, p.h, false, 0, 0);
+    } else if (p.kind === 'crumble') {
+      if (p.crumbleState === 'gone') continue;
+      const shakeOx =
+        p.crumbleState === 'shaking' ? Math.sin(tSec * 52) * 3.2 : 0;
+      drawTiledPlank(
+        ctx,
+        p.x,
+        p.y + (p.fallOffset || 0),
+        p.w,
+        p.h,
+        true,
+        shakeOx,
+        p.shakeTimer
+      );
+    }
+  }
+
+  drawWorldProps(ctx, level, camX, viewWidth);
+  drawLeversAndGates(ctx, level, tSec);
+  drawFinishFlag(ctx, level.finishX, level.floorY, tSec);
+  drawCollectibles(ctx, level, camX, viewWidth, tSec);
+
+  // Zombies & Hero
+  for (const z of sim.zombies) {
+    if (z.x + 60 >= camX && z.x - 60 <= camX + viewWidth) {
+      drawZombie(ctx, z, tSec);
+    }
+  }
+  drawHero(ctx, sim, tSec);
+
+  // Dust & pickup sparkle particles
+  for (const pt of sim.particles) {
+    const a = Math.max(0, pt.life / pt.maxLife);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+
+  // Foreground dark grass silhouette strip at the very bottom (keeps gameplay floor clear)
+  drawParallaxLayer(ctx, getImage('bg/fg_grass1.png'), camX * 1.18, LOGICAL_HEIGHT + 2, 26, viewWidth);
+
+  // Left-edge danger glow when zombies chase off-screen close behind
   if (sim.leftDangerGlow > 0.02) {
-    const pulse = 0.75 + Math.sin(t * 8) * 0.25;
-    const edge = ctx.createLinearGradient(0, 0, 74, 0);
-    edge.addColorStop(0, `rgba(239, 68, 68, ${0.55 * sim.leftDangerGlow * pulse})`);
-    edge.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    const pulse = 0.72 + 0.28 * Math.sin(tSec * 9);
+    const edge = ctx.createLinearGradient(0, 0, 56, 0);
+    edge.addColorStop(0, `rgba(220, 38, 38, ${(sim.leftDangerGlow * 0.65 * pulse).toFixed(2)})`);
+    edge.addColorStop(1, 'rgba(220, 38, 38, 0)');
     ctx.fillStyle = edge;
-    ctx.fillRect(0, 0, 74, LOGICAL_HEIGHT);
+    ctx.fillRect(0, 0, 56, LOGICAL_HEIGHT);
   }
 }

@@ -1,5 +1,5 @@
 // Deterministic AABB collision & platformer movement solver for Zombie Survival.
-// Frame-rate independent physics with coyote time and jump buffering.
+// Supports smooth moving platform riding (zero sliding/shaking), crumbling planks, coyote time, and jump buffering.
 
 import { PHYSICS } from './constants.js';
 
@@ -26,33 +26,127 @@ export function getPlayerRect(player) {
 export function getSolidRects(level) {
   const solids = [];
   for (const p of level.platforms || []) {
-    solids.push({ x: p.x, y: p.y, w: p.w, h: p.h, solid: true, kind: p.kind });
+    if (p.kind === 'crumble') {
+      if (p.crumbleState === 'gone' || (p.fallOffset || 0) > 12) continue;
+      solids.push({
+        id: p.id,
+        x: p.x,
+        y: p.y + (p.fallOffset || 0),
+        w: p.w,
+        h: p.h,
+        solid: true,
+        kind: p.kind,
+      });
+    } else {
+      solids.push({
+        id: p.id,
+        x: p.x,
+        y: p.y,
+        w: p.w,
+        h: p.h,
+        solid: true,
+        kind: p.kind,
+      });
+    }
   }
   for (const g of level.gates || []) {
     const effectiveH = Math.max(0, g.h - (g.openOffset || 0));
     if (effectiveH > 4) {
-      solids.push({ x: g.x, y: g.y, w: g.w, h: effectiveH, solid: true, kind: 'gate' });
+      solids.push({
+        id: g.id,
+        x: g.x,
+        y: g.y,
+        w: g.w,
+        h: effectiveH,
+        solid: true,
+        kind: 'gate',
+      });
     }
   }
   for (const c of level.crates || []) {
-    solids.push({ x: c.x, y: c.y, w: c.w, h: c.h, solid: true, kind: 'crate' });
+    solids.push({
+      id: c.id || 'crate',
+      x: c.x,
+      y: c.y,
+      w: c.w,
+      h: c.h,
+      solid: true,
+      kind: 'crate',
+    });
   }
   return solids;
+}
+
+export function stepDynamicPlatforms(level, player, elapsedSec, dt) {
+  const events = { crumbled: false };
+  const byId = new Map();
+
+  for (const p of level.platforms || []) {
+    if (p.kind === 'moving') {
+      const prevX = p.x;
+      const prevY = p.y;
+      const phase = (p.phase || 0) + elapsedSec * (p.speed || 1);
+      if (p.axis === 'x') {
+        p.x = p.baseX + Math.sin(phase) * (p.rangeX || 0);
+      }
+      if (p.axis === 'y') {
+        p.y = p.baseY + Math.sin(phase) * (p.rangeY || 0);
+      }
+      p.dx = p.x - prevX;
+      p.dy = p.y - prevY;
+      byId.set(p.id, p);
+    } else if (p.kind === 'crumble') {
+      if (p.crumbleState === 'shaking') {
+        p.shakeTimer += dt;
+        if (p.shakeTimer >= (p.shakeDuration || 0.65)) {
+          p.crumbleState = 'falling';
+          p.fallVy = 260;
+          events.crumbled = true;
+        }
+      } else if (p.crumbleState === 'falling') {
+        p.fallVy = Math.min(680, (p.fallVy || 260) + 950 * dt);
+        p.fallOffset = (p.fallOffset || 0) + p.fallVy * dt;
+        if (p.fallOffset > 140) {
+          p.crumbleState = 'gone';
+          p.respawnTimer = 0;
+        }
+      } else if (p.crumbleState === 'gone') {
+        p.respawnTimer += dt;
+        if (p.respawnTimer >= (p.respawnDuration || 3.2)) {
+          p.crumbleState = 'solid';
+          p.shakeTimer = 0;
+          p.fallOffset = 0;
+          p.fallVy = 0;
+        }
+      }
+    }
+  }
+
+  // Carry grounded player seamlessly with their supporting moving platform (zero sliding / zero shake)
+  if (player.grounded && player.groundedOnId) {
+    const plat = byId.get(player.groundedOnId);
+    if (plat) {
+      player.x += plat.dx || 0;
+      player.y = plat.y;
+    }
+  }
+
+  return events;
 }
 
 function canStandUp(player, solids) {
   if (!player.crouching) return true;
   const standRect = {
-    x: player.x - PHYSICS.playerStandW / 2 + 1,
+    x: player.x - PHYSICS.playerStandW / 2 + 2,
     y: player.y - PHYSICS.playerStandH,
-    w: PHYSICS.playerStandW - 2,
+    w: PHYSICS.playerStandW - 4,
     h: PHYSICS.playerStandH - 2,
   };
   return !solids.some((s) => rectsOverlap(standRect, s));
 }
 
-export function stepPlayerPhysics(player, input, level, dt) {
-  const events = { jumped: false, landed: false, footstep: false };
+export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = false) {
+  const events = { jumped: false, landed: false, footstep: false, hardLand: false };
   const solids = getSolidRects(level);
 
   // Coyote timer & Jump buffer
@@ -76,12 +170,18 @@ export function stepPlayerPhysics(player, input, level, dt) {
     player.crouching = false;
   }
 
-  // Horizontal movement
-  const moveSpeed = player.crouching ? PHYSICS.crouchSpeed : PHYSICS.runSpeed;
-  const targetVx = (input.moveX || 0) * moveSpeed;
-  const accel = player.grounded ? 18 : 12;
-  player.vx += (targetVx - player.vx) * Math.min(1, accel * dt);
-  if (Math.abs(input.moveX || 0) < 0.05 && Math.abs(player.vx) < 4) {
+  // Horizontal movement (170 px/s base, snappy accel & crisp stop)
+  const baseRun = speedBoostActive ? PHYSICS.boostRunSpeed : PHYSICS.runSpeed;
+  const moveSpeed = player.crouching ? PHYSICS.crouchSpeed : baseRun;
+  const rawMove = input.moveX || 0;
+  const targetVx = rawMove * moveSpeed;
+  const isStopping = Math.abs(rawMove) < 0.05;
+  const accelRate = isStopping
+    ? (player.grounded ? PHYSICS.runDecel : 8)
+    : (player.grounded ? PHYSICS.runAccel : 11);
+
+  player.vx += (targetVx - player.vx) * Math.min(1, accelRate * dt);
+  if (isStopping && Math.abs(player.vx) < 6) {
     player.vx = 0;
   }
   if (Math.abs(player.vx) > 8) {
@@ -92,6 +192,7 @@ export function stepPlayerPhysics(player, input, level, dt) {
   if (player.jumpBufferTimer > 0 && player.coyoteTimer > 0) {
     player.vy = -PHYSICS.jumpSpeed;
     player.grounded = false;
+    player.groundedOnId = null;
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     player.crouching = false;
@@ -111,13 +212,16 @@ export function stepPlayerPhysics(player, input, level, dt) {
   const halfW = PHYSICS.playerStandW / 2;
   player.x = Math.max(halfW + 4, Math.min(level.length + 40, player.x + player.vx * dt));
 
+  player.pushing = false;
   let pRect = { x: player.x - halfW, y: player.y - curH, w: PHYSICS.playerStandW, h: curH };
   for (const s of solids) {
     if (rectsOverlap(pRect, s)) {
       if (player.vx > 0) {
         player.x = s.x - halfW;
+        if (Math.abs(rawMove) > 0.25) player.pushing = true;
       } else if (player.vx < 0) {
         player.x = s.x + s.w + halfW;
+        if (Math.abs(rawMove) > 0.25) player.pushing = true;
       }
       player.vx = 0;
       pRect.x = player.x - halfW;
@@ -129,6 +233,7 @@ export function stepPlayerPhysics(player, input, level, dt) {
   const prevVy = player.vy;
   player.y += player.vy * dt;
   player.grounded = false;
+  player.groundedOnId = null;
 
   pRect = { x: player.x - halfW, y: player.y - curH, w: PHYSICS.playerStandW, h: curH };
   for (const s of solids) {
@@ -137,6 +242,7 @@ export function stepPlayerPhysics(player, input, level, dt) {
         player.y = s.y;
         player.vy = 0;
         player.grounded = true;
+        player.groundedOnId = s.id || null;
       } else {
         player.y = s.y + s.h + curH;
         player.vy = 0;
@@ -145,34 +251,63 @@ export function stepPlayerPhysics(player, input, level, dt) {
     }
   }
 
-  if (!prevGrounded && player.grounded && prevVy > 150) {
+  // Trigger crumbling plank shake if hero is standing on it
+  if (player.grounded && player.groundedOnId) {
+    const stoodPlat = (level.platforms || []).find((pl) => pl.id === player.groundedOnId);
+    if (stoodPlat && stoodPlat.kind === 'crumble' && stoodPlat.crumbleState === 'solid') {
+      stoodPlat.crumbleState = 'shaking';
+      stoodPlat.shakeTimer = 0;
+    }
+  }
+
+  if (!prevGrounded && player.grounded && prevVy > 130) {
     events.landed = true;
+    events.hardLand = prevVy > 460;
     player.landSquashTimer = 0.14;
   }
 
-  // Trigger any buffered jump immediately on the landing frame
+  // Trigger buffered jump immediately on landing frame
   if (player.grounded && player.jumpBufferTimer > 0) {
     player.vy = -PHYSICS.jumpSpeed;
     player.grounded = false;
+    player.groundedOnId = null;
     player.coyoteTimer = 0;
     player.jumpBufferTimer = 0;
     player.crouching = false;
     events.jumped = true;
   }
+
   if (player.landSquashTimer > 0) {
     player.landSquashTimer = Math.max(0, player.landSquashTimer - dt);
   }
 
+  // Resolve visual hero state for crisp sprite animation selection
+  if (!player.grounded) {
+    player.animState = player.vy < 0 ? 'jump' : 'fall';
+  } else if (player.crouching) {
+    player.animState = 'crouch';
+  } else if (player.pushing) {
+    player.animState = 'push';
+  } else if (player.landSquashTimer > 0.03) {
+    player.animState = 'land';
+  } else if (Math.abs(player.vx) > 22) {
+    player.animState = 'run';
+  } else {
+    player.animState = 'idle';
+  }
+
   // Footstep animation accumulator
-  if (player.grounded && Math.abs(player.vx) > 30) {
-    player.animTime += dt * (Math.abs(player.vx) / PHYSICS.runSpeed);
-    player.stepTimer += dt;
-    if (player.stepTimer >= 0.28) {
+  if (player.grounded && Math.abs(player.vx) > 26) {
+    const speedNorm = Math.abs(player.vx) / PHYSICS.runSpeed;
+    player.animTime += dt * speedNorm;
+    player.stepTimer += dt * Math.max(0.8, speedNorm);
+    if (player.stepTimer >= 0.25) {
       player.stepTimer = 0;
       events.footstep = true;
     }
   } else {
-    player.stepTimer = 0.18;
+    player.animTime += dt * 0.4;
+    player.stepTimer = 0.15;
   }
 
   return events;
