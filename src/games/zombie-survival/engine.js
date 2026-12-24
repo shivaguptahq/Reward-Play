@@ -7,6 +7,7 @@ import {
   getPlayerRect,
   getSolidRects,
   rectsOverlap,
+  stepCratesGravity,
   stepDynamicPlatforms,
   stepPlayerPhysics,
 } from './physics.js';
@@ -97,6 +98,7 @@ export function createZombieSimulation(levelNumber = 1, options = {}) {
     hasShield: false,
     hasKey: false,
     shortcutOpened: false,
+    leverSeqIdx: 0,
     particles: [],
     floatingTexts: [],
     screenShake: 0,
@@ -422,8 +424,11 @@ function stepZombies(sim, dt) {
     const distToPlayer = Math.abs(sim.player.x - z.x);
 
     if (blockingSolid) {
-      // Armoured zombies power over crates & closed gates faster!
+      // Armoured zombies power over crates & closed gates faster without slowing down
       const climbBoost = z.kind === 'armoured' ? 1.85 : 1.0;
+      if (z.kind !== 'armoured' && (blockingSolid.kind === 'crate' || blockingSolid.kind === 'gate')) {
+        z.x -= dirToHero * speed * 0.52 * dt;
+      }
       z.y -= Math.max(130, speed * 1.6) * climbBoost * dt;
       z.state = 'climb';
     } else if (!aheadSupport.found) {
@@ -462,11 +467,21 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       sim.events.push({ type: 'tick' });
     }
 
-    // 1. Dynamic platforms & hero carrier
+    // 1. Dynamic platforms & hero carrier + crate gravity
     const dynEv = stepDynamicPlatforms(sim.level, sim.player, sim.elapsedSec, dt);
+    stepCratesGravity(sim.level, dt);
     if (dynEv.crumbled) {
       sim.events.push({ type: 'crumble' });
       sim.screenShake = Math.max(sim.screenShake, 2.5);
+    }
+
+    // Dynamic hazards (crushers)
+    for (const hz of sim.level.hazards || []) {
+      if (hz.kind === 'crusher') {
+        const speed = hz.speed || 2.1;
+        const phase = hz.phase || 0;
+        hz.y = hz.baseY + (0.5 + 0.5 * Math.sin(sim.elapsedSec * speed + phase)) * (hz.rangeY || 64);
+      }
     }
 
     // 2. Player physics
@@ -501,7 +516,9 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
         sp &&
         (sp.kind === 'earth_grass' || sp.kind === 'wood_plank' || sp.kind === 'grass_ledge') &&
         sim.player.x >= sp.x + 18 &&
-        sim.player.x <= sp.x + sp.w - 18
+        sim.player.x <= sp.x + sp.w - 18 &&
+        !(sim.level.mudZones || []).some((m) => sim.player.x >= m.x && sim.player.x <= m.x + m.w) &&
+        !(sim.level.hazards || []).some((hz) => hz.kind !== 'crusher' && sim.player.x >= hz.x - 10 && sim.player.x <= hz.x + hz.w + 10)
       ) {
         sim.lastSafePos = { x: sim.player.x, y: sp.y, groundedOnId: sp.id };
       }
@@ -549,22 +566,82 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       }
     }
 
-    // 4. Lever & Shortcut Door interactions
+    // 4. Levers, Ordered Levers, Platform Switches, Drop Gates, Pressure Plates & Shortcut Doors
     for (const lever of sim.level.levers || []) {
-      if (!lever.pulled) {
-        const leverHit = { x: lever.x - 24, y: lever.y - 44, w: 48, h: 46 };
-        if (rectsOverlap(pRect, leverHit)) {
+      if (lever.pulled) continue;
+      const leverHit = { x: lever.x - 24, y: lever.y - 44, w: 48, h: 46 };
+      if (!rectsOverlap(pRect, leverHit)) continue;
+
+      if (lever.orderIndex !== undefined) {
+        if (lever.orderIndex === sim.leverSeqIdx) {
           lever.pulled = true;
-          if (sim.tutorialStep === 'lever') sim.tutorialStep = 'done';
+          sim.leverSeqIdx += 1;
           sim.events.push({ type: 'lever' });
-          sim.screenShake = Math.max(sim.screenShake, 2.8);
-          const gate = (sim.level.gates || []).find((g) => g.id === lever.targetGateId);
-          if (gate && !gate.isOpen) {
+          sim.screenShake = Math.max(sim.screenShake, 2.4);
+          spawnFloatingText(sim, lever.x, lever.y - 42, `${sim.leverSeqIdx}/${lever.totalInSequence || 2}`, '#4ADE80');
+          if (sim.leverSeqIdx >= (lever.totalInSequence || 2)) {
+            const gate = (sim.level.gates || []).find((g) => g.id === lever.targetGateId);
+            if (gate && !gate.isOpen) {
+              gate.isOpen = true;
+              sim.events.push({ type: 'gate' });
+            }
+          }
+        } else {
+          // Safe reset of ordered sequence levers when pulled out of order
+          const hadProgress = sim.leverSeqIdx > 0;
+          sim.leverSeqIdx = 0;
+          for (const ol of sim.level.levers || []) {
+            if (ol.orderIndex !== undefined) ol.pulled = false;
+          }
+          if (hadProgress) {
+            sim.events.push({ type: 'crumble' });
+            sim.screenShake = Math.max(sim.screenShake, 3.0);
+            spawnFloatingText(sim, lever.x, lever.y - 42, 'Reset Order!', '#FB923C');
+          } else {
+            lever.pulled = false;
+            sim.events.push({ type: 'crumble' });
+            spawnFloatingText(sim, lever.x, lever.y - 42, 'Check Symbols!', '#FB923C');
+          }
+        }
+        continue;
+      }
+
+      lever.pulled = true;
+      if (sim.tutorialStep === 'lever') sim.tutorialStep = 'done';
+      sim.events.push({ type: 'lever' });
+      sim.screenShake = Math.max(sim.screenShake, 2.8);
+
+      if (lever.targetPlatformId) {
+        const plat = (sim.level.platforms || []).find((pl) => pl.id === lever.targetPlatformId);
+        if (plat) plat.activated = true;
+      }
+      if (lever.targetGateId) {
+        const gate = (sim.level.gates || []).find((g) => g.id === lever.targetGateId);
+        if (gate) {
+          if (lever.action === 'closeGate') {
+            gate.isOpen = false;
+            gate.dropClosed = true;
+            sim.events.push({ type: 'gate' });
+          } else if (!gate.isOpen) {
             gate.isOpen = true;
             sim.events.push({ type: 'gate' });
           }
         }
       }
+    }
+
+    for (const pl of sim.level.plates || []) {
+      const plateZone = { x: pl.x, y: pl.y - 10, w: pl.w, h: 14 };
+      let pressed = rectsOverlap(pRect, plateZone);
+      if (!pressed) {
+        for (const c of sim.level.crates || []) {
+          if (rectsOverlap({ x: c.x, y: c.y, w: c.w, h: c.h }, plateZone)) {
+            pressed = true;
+            break;
+          }
+        }
+      }
+      pl.pressed = pressed;
     }
 
     if (sim.hasKey) {
@@ -583,8 +660,14 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
     }
 
     for (const gate of sim.level.gates || []) {
+      if (gate.plateDriven) {
+        const linked = (sim.level.plates || []).filter((pl) => pl.targetGateId === gate.id);
+        gate.isOpen = linked.length > 0 && linked.every((pl) => pl.pressed);
+      }
       if (gate.isOpen && gate.openOffset < gate.h) {
         gate.openOffset = Math.min(gate.h, gate.openOffset + 240 * dt);
+      } else if (!gate.isOpen && (gate.plateDriven || gate.dropClosed) && gate.openOffset > 0) {
+        gate.openOffset = Math.max(0, gate.openOffset - 280 * dt);
       }
     }
 
@@ -644,13 +727,22 @@ export function stepZombieSimulation(sim, input, viewWidth, rawDt) {
       }
     }
 
-    // 8. Zombie attacks (visible wind-up or direct body hit -> 1.2s invuln + pause)
+    // 8. Non-lethal hazards (spikes / crushers) & zombie attacks
     const pHurt = {
       x: pRect.x + 4,
       y: pRect.y + 4,
       w: Math.max(8, pRect.w - 8),
       h: Math.max(12, pRect.h - 6),
     };
+    for (const hz of sim.level.hazards || []) {
+      const hzRect = { x: hz.x + 2, y: hz.y + 2, w: Math.max(6, hz.w - 4), h: Math.max(6, hz.h - 4) };
+      if (rectsOverlap(pHurt, hzRect)) {
+        applyDamageToHero(sim, hz.damage || 35, hz.x + hz.w / 2);
+        break;
+      }
+    }
+    if (sim.status !== 'playing') break;
+
     for (const z of sim.zombies) {
       if (z.state === 'rise' || z.attackPauseSec > 0) continue;
       const reach = z.reach || 4;

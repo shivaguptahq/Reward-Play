@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { LOGICAL_HEIGHT, PHYSICS, ZOMBIE_CONFIG, computeStarsForRun, getZombieSpeedForLevel } from '../src/games/zombie-survival/constants.js';
 import { createZombieEntity, createZombieSimulation, stepZombieSimulation } from '../src/games/zombie-survival/engine.js';
-import { FLOOR_Y, PIT_DEATH_Y, createLevelInstance, getLatestPlayableLevel, isLevelBuilt } from '../src/games/zombie-survival/levels.js';
+import { BUILT_LEVELS, FLOOR_Y, PIT_DEATH_Y, createLevelInstance, getLatestPlayableLevel, isLevelBuilt } from '../src/games/zombie-survival/levels.js';
 import { stepDynamicPlatforms, stepPlayerPhysics } from '../src/games/zombie-survival/physics.js';
 import { loadZombieSave, markZombieTutorialSeen, recordZombieLevelComplete } from '../src/games/zombie-survival/storage.js';
 
@@ -238,8 +238,8 @@ globalThis.localStorage = createMemoryStorage();
   const saved = loadZombieSave();
   assert.equal(saved.unlockedLevel, 2);
   assert.equal(isLevelBuilt(1), true);
-  assert.equal(isLevelBuilt(2), false);
-  assert.equal(getLatestPlayableLevel(saved.unlockedLevel), 1);
+  assert.equal(isLevelBuilt(99), false);
+  assert.equal(getLatestPlayableLevel(saved.unlockedLevel), BUILT_LEVELS.has(2) ? 2 : 1);
 }
 
 // 7. All 11 zombie types, +3% scaling capped at 145, grave 1s warn ambush, spitter projectile, screamer haste, leaper jump

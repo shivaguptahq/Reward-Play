@@ -3,10 +3,11 @@
 // Strict reachability invariant: no required gap > 100px, no required step-up > 70px.
 
 import { LEVEL_CONFIGS } from './constants.js';
+import { buildLevel2, buildLevel3, buildLevel4 } from './levelsData2to4.js';
 
 export const FLOOR_Y = 165;
 export const PIT_DEATH_Y = 278;
-export const BUILT_LEVELS = new Set([1]);
+export const BUILT_LEVELS = new Set([1, 2, 3, 4]);
 
 export function isLevelBuilt(levelNumber) {
   return BUILT_LEVELS.has(Number(levelNumber));
@@ -193,6 +194,9 @@ export function createLevelInstance(levelNumber) {
     return buildLevel1();
   }
   const cfg = LEVEL_CONFIGS[Math.max(0, Math.min(LEVEL_CONFIGS.length - 1, lvl - 1))];
+  if (lvl === 2) return buildLevel2(cfg, FLOOR_Y);
+  if (lvl === 3) return buildLevel3(cfg, FLOOR_Y);
+  if (lvl === 4) return buildLevel4(cfg, FLOOR_Y);
   return {
     ...cfg,
     theme: 'graveyard',

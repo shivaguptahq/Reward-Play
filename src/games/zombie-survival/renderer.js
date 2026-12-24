@@ -428,6 +428,7 @@ function drawLevelMechanics(ctx, level, camX, viewWidth, tSec) {
       grad.addColorStop(0, '#334155');
       grad.addColorStop(1, '#1E293B');
       ctx.fillStyle = grad;
+      ctx.fillRect(hz.x, hz.baseY - 70, hz.w, hz.y - (hz.baseY - 70) + 4);
       ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
       ctx.strokeStyle = '#FB923C';
       ctx.lineWidth = 2;
@@ -441,13 +442,6 @@ function drawLevelMechanics(ctx, level, camX, viewWidth, tSec) {
         ctx.drawImage(spikesImg, sx, hz.y - 4, sw, hz.h + 4);
       }
     }
-  }
-
-  // Torch glow aura in Blackout Tunnel (Level 8)
-  if (level.darkness) {
-    const pulse = 0.04 * Math.sin(tSec * 6);
-    ctx.fillStyle = `rgba(7, 11, 30, ${(0.55 + pulse).toFixed(2)})`;
-    ctx.fillRect(camX - 20, -200, viewWidth + 40, 560);
   }
 }
 
@@ -619,6 +613,12 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
       drawHorizontalStrip(ctx, p.x, p.y, p.w, 28, grassL, grassM, grassR);
     } else if (p.kind === 'wood_plank' || p.kind === 'moving') {
       drawTiledPlank(ctx, p.x, p.y, p.w, p.h, false, 0, 0);
+      if (p.requiresSwitch && !p.activated) {
+        ctx.fillStyle = '#FB923C';
+        ctx.fillRect(p.x + p.w / 2 - 4, p.y + 3, 8, 4);
+      }
+    } else if (p.kind === 'sink') {
+      drawTiledPlank(ctx, p.x, p.y + (p.sinkOffset || 0), p.w, p.h, false, 0, 0);
     } else if (p.kind === 'crumble') {
       if (p.crumbleState === 'gone') continue;
       const shakeOx =
@@ -672,6 +672,19 @@ export function renderZombieScene(ctx, sim, viewWidth, nowMs) {
     ctx.arc(sr.x, sr.y, sr.r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
+  }
+
+  // Blackout Tunnel hero torch cone + lantern light pools (Level 8)
+  if (level.darkness) {
+    const hx = sim.player.x;
+    const hy = sim.player.y - 26;
+    const radius = 148 + Math.sin(tSec * 9) * 4;
+    const darknessGrad = ctx.createRadialGradient(hx, hy, 42, hx, hy, radius);
+    darknessGrad.addColorStop(0, 'rgba(253, 224, 71, 0.06)');
+    darknessGrad.addColorStop(0.45, 'rgba(7, 11, 30, 0.25)');
+    darknessGrad.addColorStop(1, 'rgba(4, 7, 18, 0.84)');
+    ctx.fillStyle = darknessGrad;
+    ctx.fillRect(camX - 24, camY - 120, viewWidth + 48, LOGICAL_HEIGHT + 240);
   }
 
   // Particles

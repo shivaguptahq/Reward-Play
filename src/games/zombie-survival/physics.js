@@ -37,6 +37,16 @@ export function getSolidRects(level) {
         solid: true,
         kind: p.kind,
       });
+    } else if (p.kind === 'sink') {
+      solids.push({
+        id: p.id,
+        x: p.x,
+        y: p.y + (p.sinkOffset || 0),
+        w: p.w,
+        h: p.h,
+        solid: true,
+        kind: p.kind,
+      });
     } else {
       solids.push({
         id: p.id,
@@ -85,7 +95,17 @@ export function stepDynamicPlatforms(level, player, elapsedSec, dt) {
     if (p.kind === 'moving') {
       const prevX = p.x;
       const prevY = p.y;
-      const phase = (p.phase || 0) + elapsedSec * (p.speed || 1);
+      if (p.requiresSwitch && !p.activated) {
+        p.dx = 0;
+        p.dy = 0;
+        byId.set(p.id, p);
+        continue;
+      }
+      if (p.requiresSwitch) {
+        p.activeTime = (p.activeTime || 0) + dt;
+      }
+      const t = p.requiresSwitch ? p.activeTime || 0 : elapsedSec;
+      const phase = (p.phase || 0) + t * (p.speed || 1);
       if (p.axis === 'x') {
         p.x = p.baseX + Math.sin(phase) * (p.rangeX || 0);
       }
@@ -94,6 +114,16 @@ export function stepDynamicPlatforms(level, player, elapsedSec, dt) {
       }
       p.dx = p.x - prevX;
       p.dy = p.y - prevY;
+      byId.set(p.id, p);
+    } else if (p.kind === 'sink') {
+      const prevSink = p.sinkOffset || 0;
+      if (player.grounded && player.groundedOnId === p.id) {
+        p.sinkOffset = Math.min(p.maxSink || 26, prevSink + (p.sinkSpeed || 24) * dt);
+      } else {
+        p.sinkOffset = Math.max(0, prevSink - 18 * dt);
+      }
+      p.dx = 0;
+      p.dy = p.sinkOffset - prevSink;
       byId.set(p.id, p);
     } else if (p.kind === 'crumble') {
       if (p.crumbleState === 'shaking') {
@@ -126,11 +156,33 @@ export function stepDynamicPlatforms(level, player, elapsedSec, dt) {
     const plat = byId.get(player.groundedOnId);
     if (plat) {
       player.x += plat.dx || 0;
-      player.y = plat.y;
+      player.y = plat.y + (plat.sinkOffset || 0);
     }
   }
 
   return events;
+}
+
+export function stepCratesGravity(level, dt) {
+  if (!level.crates || level.crates.length === 0) return;
+  const staticSolids = getSolidRects(level).filter((s) => s.kind !== 'crate');
+  for (const c of level.crates) {
+    c.vy = Math.min(480, (c.vy || 0) + 980 * dt);
+    c.y += c.vy * dt;
+    const cRect = { x: c.x + 2, y: c.y, w: c.w - 4, h: c.h };
+    for (const s of staticSolids) {
+      if (rectsOverlap(cRect, s) && c.vy >= 0) {
+        c.y = s.y - c.h;
+        c.vy = 0;
+        cRect.y = c.y;
+      }
+    }
+    if (c.y + c.h > level.floorY + 120) {
+      c.y = c.spawnY ?? level.floorY - c.h;
+      c.x = c.spawnX ?? c.x;
+      c.vy = 0;
+    }
+  }
 }
 
 function canStandUp(player, solids) {
@@ -176,9 +228,14 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
     player.crouching = false;
   }
 
+  // Check swamp mud slow
+  const footProbe = { x: player.x - 10, y: player.y - 6, w: 20, h: 8 };
+  player.inMud = (level.mudZones || []).some((m) => rectsOverlap(footProbe, m));
+  const mudMult = player.inMud ? 0.62 : 1.0;
+
   // Horizontal movement (170 px/s base)
   const baseRun = speedBoostActive ? PHYSICS.boostRunSpeed : PHYSICS.runSpeed;
-  const moveSpeed = player.crouching ? PHYSICS.crouchSpeed : baseRun;
+  const moveSpeed = (player.crouching ? PHYSICS.crouchSpeed : baseRun) * mudMult;
   const rawMove = input.moveX || 0;
   const targetVx = rawMove * moveSpeed;
   const isStopping = Math.abs(rawMove) < 0.05;
@@ -230,6 +287,21 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
   let pRect = { x: player.x - halfW, y: player.y - curH, w: PHYSICS.playerStandW, h: curH };
   for (const s of solids) {
     if (rectsOverlap(pRect, s)) {
+      if (s.kind === 'crate' && player.y > s.y + 6) {
+        const crate = (level.crates || []).find((c) => c.id === s.id);
+        if (crate) {
+          const pushStep = Math.sign(player.vx || rawMove) * Math.min(145 * dt, Math.abs(player.vx) * dt + 30 * dt);
+          const minX = crate.minX ?? 0;
+          const maxX = crate.maxX ?? level.length - crate.w;
+          const candX = Math.max(minX, Math.min(maxX, crate.x + pushStep));
+          const candRect = { x: candX, y: crate.y, w: crate.w, h: crate.h - 2 };
+          const blocked = solids.some((o) => o.id !== crate.id && rectsOverlap(candRect, o));
+          if (!blocked) {
+            crate.x = candX;
+            s.x = candX;
+          }
+        }
+      }
       if (player.vx > 0) {
         player.x = s.x - halfW;
         if (Math.abs(rawMove) > 0.25) player.pushing = true;
@@ -237,7 +309,7 @@ export function stepPlayerPhysics(player, input, level, dt, speedBoostActive = f
         player.x = s.x + s.w + halfW;
         if (Math.abs(rawMove) > 0.25) player.pushing = true;
       }
-      player.vx = 0;
+      player.vx = s.kind === 'crate' ? player.vx * 0.72 : 0;
       pRect.x = player.x - halfW;
     }
   }
