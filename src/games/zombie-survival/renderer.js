@@ -369,7 +369,7 @@ function drawGraves(ctx, level, camX, viewWidth, tSec) {
   }
 }
 
-function drawLevelMechanics(ctx, level, camX, viewWidth, tSec) {
+function drawLevelMechanics(ctx, level, camX, viewWidth, _tSec) {
   const plankImg = getImage('tiles/block_plank.png');
   const spikesImg = getImage('tiles/spikes.png');
 

@@ -77,15 +77,28 @@ function playBuiltLevelToCompletion(levelNum, maxTicks = 5200) {
       }
     }
 
-    // 4. Jump up to unpulled levers/platforms slightly above hero
+    // 4. Jump up to unpulled levers/platforms slightly above hero (or two-step tower climb when y < FLOOR_Y - 90)
     for (const lev of lvl.levers || []) {
       if (lev.pulled) continue;
-      // Only jump toward levers that match order (or unordered levers)
       const isRightOrder = lev.orderIndex === undefined || lev.orderIndex === sim.leverSeqIdx;
+      if (!isRightOrder) continue;
+      const needTwoStep = lev.y < FLOOR_Y - 90;
+      const approachRange = needTwoStep ? 280 : 95;
       const dx = Math.abs(lev.x - p.x);
-      if (dx < 95 && lev.y < p.y - 24 && isRightOrder) {
-        needJump = true;
-        if (lev.x < p.x - 16) input.moveX = -1;
+      if (dx < approachRange && lev.y < p.y - 24) {
+        if (needTwoStep) {
+          // Climb via intermediate left shelf before moving directly underneath high lever shelf
+          if (p.y > FLOOR_Y - 30 && lev.x - p.x > 110 && lev.x - p.x < 275) {
+            needJump = true;
+          } else if (p.y <= FLOOR_Y - 50 && lev.x - p.x > 15 && lev.x - p.x < 170) {
+            needJump = true;
+          } else if (p.x > lev.x - 40 && p.y > FLOOR_Y - 30) {
+            input.moveX = -1;
+          }
+        } else {
+          needJump = true;
+          if (lev.x < p.x - 16) input.moveX = -1;
+        }
       }
     }
 
@@ -259,4 +272,25 @@ if (BUILT_LEVELS.has(7)) {
   s7.player.y = sw1.y;
   stepZombieSimulation(s7, { moveX: 0, crouch: false, jumpHeld: false, jumpPressedBuffer: false }, 480, 0.05);
   assert.equal(lift1.activated, true, 'Pulling factory switch must activate target lift');
+}
+
+// Explicit mechanic checks for L8 darkness, L9 drop-gate delay, and L10 Giant boss
+if (BUILT_LEVELS.has(8)) {
+  const s8 = createZombieSimulation(8);
+  assert.equal(s8.level.darkness, true, 'Level 8 must enable darkness torch mode');
+}
+if (BUILT_LEVELS.has(9)) {
+  const s9 = createZombieSimulation(9);
+  const dGate = s9.level.gates.find((g) => g.id === 'l9_delay_gate');
+  const dLev = s9.level.levers.find((l) => l.id === 'l9_drop_lev');
+  assert.equal(dGate.isOpen, true, 'Level 9 delay drop gate starts raised');
+  s9.player.x = dLev.x;
+  s9.player.y = dLev.y;
+  stepZombieSimulation(s9, { moveX: 0, crouch: false, jumpHeld: false, jumpPressedBuffer: false }, 480, 0.05);
+  assert.equal(dGate.isOpen, false, 'Pulling Level 9 drop lever must slam gate closed behind hero');
+}
+if (BUILT_LEVELS.has(10)) {
+  const s10 = createZombieSimulation(10);
+  const hasGiantGrave = (s10.level.graves || []).some((g) => g.kind === 'giant');
+  assert.equal(hasGiantGrave, true, 'Level 10 must spawn Giant final boss');
 }
