@@ -90,6 +90,7 @@ export async function onRequestPost(context) {
   });
 
   const questionsPublic = stripQuestionAnswers(questions);
+  const customQuestions = questionsPublic.filter((q) => !BUILTIN_BY_ID.has(q.id));
   const { counters } = await getDailyCountersForUser(db, tgUser.telegramId, dayUtc);
   const progress = await getGameProgressRow(db, tgUser.telegramId, 'brain_battle');
   const bbCounter = counters.brain_battle || { rewardedSessions: 0, diamondsEarnedUnits: 0, adCounts: {} };
@@ -104,7 +105,7 @@ export async function onRequestPost(context) {
     questionCorrectTexts: questions.map((q) => q.options[q.correctId]),
     questionOptionSets: questions.map((q) => q.options),
     questionDifficulties: questions.map((q) => q.difficulty),
-    questionsPublic,
+    ...(customQuestions.length > 0 ? { questionsPublic: customQuestions } : {}),
     answers: [],
     currentIndex: 0,
     questionStartedAt: now,
@@ -133,8 +134,6 @@ export async function onRequestPost(context) {
       )
       .bind(tgUser.telegramId, sessionId, JSON.stringify({ category, mode }), dayUtc, now),
   ]);
-
-  const customQuestions = questionsPublic.filter((q) => !BUILTIN_BY_ID.has(q.id));
 
   return json({
     ok: true,

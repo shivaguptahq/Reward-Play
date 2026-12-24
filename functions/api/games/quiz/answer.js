@@ -1,7 +1,7 @@
 import { errorJson, json, readJsonBody } from '../../../_lib/response.js';
 import { authenticateRequest } from '../../../_lib/telegramAuth.js';
 import { checkRateLimit, rateLimitErrorResponse } from '../../../_lib/rateLimit.js';
-import { DIFFICULTY_TENTHS, loadMergedQuizBank } from '../../../_lib/quizBank.js';
+import { BUILTIN_BY_ID, DIFFICULTY_TENTHS, loadMergedQuizBank } from '../../../_lib/quizBank.js';
 import { safeJsonParse } from '../../../_lib/gamePlatform.js';
 
 export async function onRequestPost(context) {
@@ -63,8 +63,11 @@ export async function onRequestPost(context) {
     return errorJson('SESSION_FINISHED', 'Quiz session already finished.', 409);
   }
 
-  const bankMap = await loadMergedQuizBank(db);
-  const q = bankMap.get(questionId);
+  let q = BUILTIN_BY_ID.get(questionId);
+  if (!q) {
+    const bankMap = await loadMergedQuizBank(db);
+    q = bankMap.get(questionId);
+  }
   if (!q) {
     return errorJson('QUESTION_NOT_FOUND', 'Quiz question missing.', 404);
   }

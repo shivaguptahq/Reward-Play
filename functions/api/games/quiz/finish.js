@@ -9,7 +9,7 @@ import {
   safeJsonParse,
   settleVerifiedGameReward,
 } from '../../../_lib/gamePlatform.js';
-import { DIFFICULTY_TENTHS, loadMergedQuizBank } from '../../../_lib/quizBank.js';
+import { BUILTIN_BY_ID, DIFFICULTY_TENTHS, loadMergedQuizBank } from '../../../_lib/quizBank.js';
 
 const TENTHS_SCALE = 100_000; // 0.1 Diamond = 100,000 micro-diamonds
 
@@ -174,7 +174,8 @@ export async function onRequestPost(context) {
   }
 
   const metrics = safeJsonParse(sessionRow.metrics_json, {});
-  const bankMap = await loadMergedQuizBank(db);
+  const hasCustomQuestion = (metrics.questionIds || []).some((qid) => !BUILTIN_BY_ID.has(qid));
+  const bankMap = hasCustomQuestion ? await loadMergedQuizBank(db) : BUILTIN_BY_ID;
 
   // Already settled — idempotent return, never credit twice
   if (sessionRow.status === 'completed') {
