@@ -24,7 +24,7 @@ export const QUIZ_DATA_PART_3 = [
   ['tc24', 'Technology', 'medium', 'What does HTTP stand for?', ['Hypertext Transfer Protocol', 'High Transmission Text Path', 'Host Terminal Transfer Port', 'Hyperlink Transport Program'], 0, 'HTTP stands for Hypertext Transfer Protocol.'],
   ['tc25', 'Technology', 'medium', 'Which storage type uses flash memory with no moving parts?', ['SSD', 'HDD', 'Floppy disk', 'Magnetic tape'], 0, 'Solid-State Drives (SSDs) use flash memory with no spinning disks.'],
   ['tc26', 'Technology', 'medium', 'What does GPU stand for?', ['Graphics Processing Unit', 'General Program Utility', 'Global Packet Unit', 'Graphical Port User'], 0, 'GPU stands for Graphics Processing Unit.'],
-  ['tc27', 'Technology', 'medium', 'Which company develops TypeScript?', ['Microsoft', 'Google', 'Meta', 'Oracle'], 0, 'Microsoft created and maintains the TypeScript language.'],
+  ['tc27', 'Technology', 'medium', 'Which programming language runs natively in modern web browsers for interactivity?', ['JavaScript', 'SQL', 'Swift', 'Rust'], 0, 'JavaScript runs natively in modern web browsers to power interactive features.'],
   ['tc15', 'Technology', 'hard', 'Who invented the World Wide Web?', ['Tim Berners-Lee', 'Vint Cerf', 'Steve Jobs', 'Linus Torvalds'], 0, 'Tim Berners-Lee invented the World Wide Web in 1989.'],
   ['tc16', 'Technology', 'hard', 'What is binary 1010 in decimal?', ['10', '8', '12', '5'], 0, 'Binary 1010 equals 8 + 0 + 2 + 0 = 10.'],
   ['tc17', 'Technology', 'hard', 'Who created the Linux kernel?', ['Linus Torvalds', 'Dennis Ritchie', 'Ken Thompson', 'Guido van Rossum'], 0, 'Linus Torvalds created the Linux kernel in 1991.'],

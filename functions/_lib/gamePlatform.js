@@ -478,9 +478,7 @@ export async function settleVerifiedGameReward({
   let eligibleUnits = Math.max(0, Number(evalRes.baseRewardUnits || 0));
   let capReason = '';
 
-  if (evalRes.exactDoublePayout) {
-    eligibleUnits = Math.max(0, Number(evalRes.baseRewardUnits || 0));
-  } else if (sessionLimitReached && !evalRes.isFirstClear) {
+  if (sessionLimitReached && !evalRes.isFirstClear) {
     eligibleUnits = 0;
     capReason = 'Today’s session reward limit reached. Game remains playable!';
   } else if (eligibleUnits > 0 && Math.min(globalRoom, gameRoom) <= 0) {

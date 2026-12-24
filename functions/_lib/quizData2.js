@@ -24,7 +24,7 @@ export const QUIZ_DATA_PART_2 = [
   ['sp24', 'Sports', 'medium', 'How many squares are on a standard chessboard?', ['64', '49', '81', '100'], 0, 'A standard 8x8 chessboard contains 64 squares.'],
   ['sp25', 'Sports', 'medium', 'Which country is considered the birthplace of cricket?', ['England', 'India', 'Australia', 'South Africa'], 0, 'Cricket originated in southern England before spreading worldwide.'],
   ['sp26', 'Sports', 'medium', 'How many points is a free throw worth in basketball?', ['1', '2', '3', '4'], 0, 'A successful free throw in basketball scores 1 point.'],
-  ['sp27', 'Sports', 'medium', 'Which trophy is awarded to the winner of the FIFA World Cup?', ['FIFA World Cup Trophy', 'Stanley Cup', 'Vince Lombardi Trophy', 'Davis Cup'], 0, 'The tournament champion lifts the FIFA World Cup Trophy.'],
+  ['sp27', 'Sports', 'medium', 'In which sport do players score a strike by knocking down ten pins?', ['Bowling', 'Curling', 'Golf', 'Squash'], 0, 'In ten-pin bowling, knocking down all ten pins on the first roll scores a strike.'],
   ['sp15', 'Sports', 'hard', 'In which year did India first win the Cricket World Cup?', ['1983', '1975', '1987', '2011'], 0, 'India won its first Cricket World Cup in 1983.'],
   ['sp16', 'Sports', 'hard', 'Length of a cricket pitch?', ['22 yards', '20 yards', '24 yards', '18 yards'], 0, 'A standard cricket pitch is 22 yards long.'],
   ['sp17', 'Sports', 'hard', 'Official marathon distance?', ['42.195 km', '40 km', '45 km', '41.5 km'], 0, 'The official marathon distance is 42.195 km.'],
