@@ -79,6 +79,34 @@ class ZombieAudioEngine {
     this.playTone({ freq: 130, freqEnd: 65, duration: 0.07, type: 'sine', gain: 0.065 });
   }
 
+  playFootstep() {
+    this.playTone({ freq: 110, freqEnd: 80, duration: 0.035, type: 'triangle', gain: 0.025 });
+  }
+
+  playLever() {
+    this.vibrate(18);
+    this.playTone({ freq: 380, freqEnd: 590, duration: 0.12, type: 'square', gain: 0.05 });
+  }
+
+  playGate() {
+    this.vibrate(20);
+    this.playTone({ freq: 160, freqEnd: 240, duration: 0.22, type: 'sawtooth', gain: 0.045 });
+  }
+
+  playTick() {
+    this.playTone({ freq: 680, freqEnd: 640, duration: 0.04, type: 'sine', gain: 0.04 });
+  }
+
+  playCaught() {
+    this.vibrate(40);
+    this.playTone({ freq: 240, freqEnd: 95, duration: 0.28, type: 'sawtooth', gain: 0.075 });
+  }
+
+  playWin() {
+    this.vibrate(28);
+    this.playTone({ freq: 523.25, freqEnd: 783.99, duration: 0.22, type: 'triangle', gain: 0.08 });
+  }
+
   startMusic() {
     if (!this.settings.music || this.isPlayingMusic) return;
     const ctx = this.unlock();

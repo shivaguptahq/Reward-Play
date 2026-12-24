@@ -3,8 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUp, Flag, Lock, Settings, Smartphone, Star } from 'lucide-react';
 import { useTelegramBackButton } from '../../hooks/useTelegramBackButton.js';
 import { startGameSession } from '../../services/gamePlatformClient.js';
-import { LEVEL_CONFIGS, LOGICAL_HEIGHT, PHYSICS } from './constants.js';
-import { loadZombieSave, updateZombieAudioSettings, writeZombieSave } from './storage.js';
+import { LEVEL_CONFIGS, LOGICAL_HEIGHT } from './constants.js';
+import {
+  loadZombieSave,
+  recordZombieLevelComplete,
+  updateZombieAudioSettings,
+  writeZombieSave,
+} from './storage.js';
 import {
   enterLandscapeFullscreen,
   isViewportLandscape,
@@ -18,6 +23,8 @@ import {
   triggerKeyboardUp,
 } from './input.js';
 import { zombieAudio } from './audio.js';
+import { createZombieSimulation, stepZombieSimulation } from './engine.js';
+import { renderZombieScene } from './renderer.js';
 import './zombieSurvival.css';
 
 const ROTATE_MIN_DURATION_MS = 3000;
@@ -25,7 +32,7 @@ const ROTATE_MIN_DURATION_MS = 3000;
 export default function ZombieSurvivalGame() {
   const nav = useNavigate();
 
-  // 'rotate' | 'levels' | 'playing' | 'countdown' | 'paused'
+  // 'rotate' | 'levels' | 'playing' | 'countdown' | 'paused' | 'won' | 'lost'
   const [phase, setPhase] = useState('rotate');
   const [isLandscape, setIsLandscape] = useState(() => isViewportLandscape());
   const [rotateMinDone, setRotateMinDone] = useState(false);
@@ -37,6 +44,8 @@ export default function ZombieSurvivalGame() {
   const [timeLeftSec, setTimeLeftSec] = useState(LEVEL_CONFIGS[0].timeSec);
   const [playerProgressPct, setPlayerProgressPct] = useState(0);
   const [zombieProgressPct, setZombieProgressPct] = useState(0);
+  const [warningActive, setWarningActive] = useState(true);
+  const [outcomeInfo, setOutcomeInfo] = useState({ stars: 0, loseReason: '', timeLeft: 0 });
 
   const [pauseSubView, setPauseSubView] = useState('menu'); // 'menu' | 'help' | 'confirm_exit'
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
@@ -49,18 +58,7 @@ export default function ZombieSurvivalGame() {
   const rafRef = useRef(0);
   const countdownTimerRef = useRef(0);
   const cleanupGuardRef = useRef(false);
-
-  // Stage 1 responsive character state (Stage 2 expands this into full level physics + zombies)
-  const heroTestRef = useRef({
-    x: 120,
-    y: 280,
-    vx: 0,
-    vy: 0,
-    grounded: true,
-    crouching: false,
-    timeLeft: LEVEL_CONFIGS[0].timeSec,
-    zombieX: 28,
-  });
+  const simRef = useRef(createZombieSimulation(1));
 
   phaseRef.current = phase;
 
@@ -244,20 +242,13 @@ export default function ZombieSurvivalGame() {
       setTimeLeftSec(cfg.timeSec);
       setPlayerProgressPct(0);
       setZombieProgressPct(0);
+      setWarningActive(true);
+      setOutcomeInfo({ stars: 0, loseReason: '', timeLeft: cfg.timeSec });
       clearAllInputs(inputRef.current);
       setJoyKnob({ x: 0, y: 0 });
       setJumpActive(false);
 
-      heroTestRef.current = {
-        x: 120,
-        y: 280,
-        vx: 0,
-        vy: 0,
-        grounded: true,
-        crouching: false,
-        timeLeft: cfg.timeSec,
-        zombieX: 28,
-      };
+      simRef.current = createZombieSimulation(cfg.level);
 
       // Record play start cleanly for HOT badge (no rewards/diamonds)
       startGameSession({
@@ -299,9 +290,15 @@ export default function ZombieSurvivalGame() {
     };
   }, [openPauseMenu]);
 
-  // Stage 1 interactive test loop for Canvas + Joystick + Jump verification
+  // Main 2D simulation & render loop
   useEffect(() => {
-    if (phase !== 'playing' && phase !== 'countdown' && phase !== 'paused') {
+    if (
+      phase !== 'playing' &&
+      phase !== 'countdown' &&
+      phase !== 'paused' &&
+      phase !== 'won' &&
+      phase !== 'lost'
+    ) {
       return undefined;
     }
 
@@ -328,84 +325,78 @@ export default function ZombieSurvivalGame() {
 
       const scale = ch / LOGICAL_HEIGHT;
       const viewW = cw / scale;
-      const cfg = LEVEL_CONFIGS[currentLevelIdx];
-      const h = heroTestRef.current;
-      const inp = inputRef.current;
+      const sim = simRef.current;
 
-      if (phaseRef.current === 'playing') {
-        const speed = inp.crouch ? PHYSICS.crouchSpeed : PHYSICS.runSpeed;
-        h.vx = inp.moveX * speed;
-        h.crouching = inp.crouch && h.grounded;
+      if (phaseRef.current === 'playing' && sim && sim.status === 'playing') {
+        stepZombieSimulation(sim, inputRef.current, viewW, dt);
 
-        if (inp.jumpPressedBuffer && h.grounded) {
-          h.vy = -PHYSICS.jumpSpeed;
-          h.grounded = false;
-          inp.jumpPressedBuffer = false;
-          zombieAudio.playJump();
-        }
-        if (!inp.jumpHeld && h.vy < 0) {
-          h.vy *= Math.pow(PHYSICS.jumpCutMultiplier, dt * 15);
+        while (sim.events.length > 0) {
+          const ev = sim.events.shift();
+          if (ev.type === 'jump') zombieAudio.playJump();
+          else if (ev.type === 'land') zombieAudio.playLand();
+          else if (ev.type === 'footstep') zombieAudio.playFootstep();
+          else if (ev.type === 'lever') zombieAudio.playLever();
+          else if (ev.type === 'gate') zombieAudio.playGate();
+          else if (ev.type === 'tick') zombieAudio.playTick();
+          else if (ev.type === 'caught') zombieAudio.playCaught();
+          else if (ev.type === 'win') zombieAudio.playWin();
         }
 
-        h.vy = Math.min(PHYSICS.maxFallSpeed, h.vy + PHYSICS.gravity * dt);
-        h.x = Math.max(20, Math.min(cfg.length - 40, h.x + h.vx * dt));
-        h.y += h.vy * dt;
-
-        const floorY = 296;
-        if (h.y >= floorY) {
-          if (!h.grounded && h.vy > 180) zombieAudio.playLand();
-          h.y = floorY;
-          h.vy = 0;
-          h.grounded = true;
-        }
-        inp.jumpPressedBuffer = false;
-
-        hudTimer += dt;
-        if (hudTimer >= 0.1) {
-          hudTimer = 0;
-          setTimeLeftSec(Math.ceil(h.timeLeft));
-          setPlayerProgressPct(Math.min(100, Math.max(0, (h.x / cfg.length) * 100)));
-          setZombieProgressPct(Math.min(100, Math.max(0, (h.zombieX / cfg.length) * 100)));
+        if (sim.status === 'won') {
+          zombieAudio.stopMusic();
+          clearAllInputs(inputRef.current);
+          setJoyKnob({ x: 0, y: 0 });
+          setJumpActive(false);
+          const updatedSave = recordZombieLevelComplete(
+            sim.level.level,
+            sim.stars,
+            sim.timeLeftSec
+          );
+          setSaveData(updatedSave);
+          setOutcomeInfo({
+            stars: sim.stars,
+            loseReason: '',
+            timeLeft: sim.timeLeftSec,
+          });
+          setTimeLeftSec(Math.ceil(sim.timeLeftSec));
+          setPlayerProgressPct(100);
+          setPhase('won');
+        } else if (sim.status === 'lost') {
+          zombieAudio.stopMusic();
+          clearAllInputs(inputRef.current);
+          setJoyKnob({ x: 0, y: 0 });
+          setJumpActive(false);
+          setOutcomeInfo({
+            stars: 0,
+            loseReason: sim.loseReason,
+            timeLeft: sim.timeLeftSec,
+          });
+          setTimeLeftSec(Math.ceil(sim.timeLeftSec));
+          setPhase('lost');
+        } else {
+          hudTimer += dt;
+          if (hudTimer >= 0.08) {
+            hudTimer = 0;
+            const span = Math.max(1, sim.level.finishX - sim.level.spawn.x);
+            const pPct = ((sim.player.x - sim.level.spawn.x) / span) * 100;
+            let leadZ = -999;
+            for (const z of sim.zombies) {
+              if (z.x > leadZ) leadZ = z.x;
+            }
+            const zPct = ((leadZ - sim.level.spawn.x) / span) * 100;
+            setTimeLeftSec(Math.ceil(sim.timeLeftSec));
+            setPlayerProgressPct(Math.min(100, Math.max(0, pPct)));
+            setZombieProgressPct(Math.min(100, Math.max(0, zPct)));
+            setWarningActive(sim.warningLeftSec > 0);
+          }
         }
       }
 
-      // Render Stage 1 horror-night scene preview
       ctx.save();
       ctx.scale(dpr * scale, dpr * scale);
-
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
-      skyGrad.addColorStop(0, '#0B0E24');
-      skyGrad.addColorStop(0.65, '#1D163C');
-      skyGrad.addColorStop(1, '#132130');
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, viewW, LOGICAL_HEIGHT);
-
-      // Moon
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
-      ctx.beginPath();
-      ctx.arc(viewW - 92, 68, 28, 0, Math.PI * 2);
-      ctx.fill();
-
-      const camX = Math.max(0, Math.min(cfg.length - viewW, h.x - viewW * 0.36));
-      ctx.translate(-camX, 0);
-
-      // Playable ground with crisp top edge
-      ctx.fillStyle = '#1E293B';
-      ctx.fillRect(0, 296, cfg.length + 120, 80);
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(0, 296, cfg.length + 120, 4);
-
-      // Hero silhouette in orange jacket
-      const heroH = h.crouching ? PHYSICS.playerCrouchH : PHYSICS.playerStandH;
-      ctx.fillStyle = '#FB923C';
-      ctx.beginPath();
-      ctx.roundRect(h.x - PHYSICS.playerStandW / 2, h.y - heroH, PHYSICS.playerStandW, heroH, 8);
-      ctx.fill();
-      ctx.fillStyle = '#FDBA74';
-      ctx.beginPath();
-      ctx.arc(h.x, h.y - heroH + 9, 8, 0, Math.PI * 2);
-      ctx.fill();
-
+      if (sim) {
+        renderZombieScene(ctx, sim, viewW, now);
+      }
       ctx.restore();
       rafRef.current = requestAnimationFrame(frame);
     };
@@ -570,9 +561,19 @@ export default function ZombieSurvivalGame() {
       )}
 
       {/* GAMEPLAY VIEWPORT + HUD + MULTI-TOUCH CONTROLS */}
-      {(phase === 'playing' || phase === 'countdown' || phase === 'paused') && (
+      {(phase === 'playing' ||
+        phase === 'countdown' ||
+        phase === 'paused' ||
+        phase === 'won' ||
+        phase === 'lost') && (
         <div className="zs-play-stage">
           <canvas ref={canvasRef} className="zs-canvas" />
+
+          {phase === 'playing' && warningActive && (
+            <div className="zs-warning-banner" role="status">
+              Zombies approaching! Run!
+            </div>
+          )}
 
           {/* HUD: Top-left Level+Time | Top-center Progress | Top-right Gear (NO back arrow) */}
           <div className="zs-hud">
@@ -789,6 +790,83 @@ export default function ZombieSurvivalGame() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* LEVEL COMPLETE OVERLAY */}
+      {phase === 'won' && (
+        <div className="zs-overlay" role="dialog" aria-modal="true" aria-label="Level Complete">
+          <div className="zs-panel">
+            <h2 className="zs-panel-title">Level {activeCfg.level} Complete!</h2>
+            <div className="zs-result-stars" aria-label={`${outcomeInfo.stars} out of 3 stars`}>
+              {[1, 2, 3].map((s) => (
+                <Star
+                  key={s}
+                  size={30}
+                  fill={s <= outcomeInfo.stars ? '#FACC15' : 'transparent'}
+                  color={s <= outcomeInfo.stars ? '#FACC15' : '#64748B'}
+                />
+              ))}
+            </div>
+            <p className="zs-rotate-sub" style={{ maxWidth: 'none', textAlign: 'center' }}>
+              Finished with {outcomeInfo.timeLeft.toFixed(1)}s remaining!
+            </p>
+            {activeCfg.level < 10 && (
+              <button
+                type="button"
+                className="zs-btn zs-btn--primary"
+                onClick={() => startLevel(activeCfg.level + 1)}
+              >
+                Next Level
+              </button>
+            )}
+            <button
+              type="button"
+              className="zs-btn zs-btn--secondary"
+              onClick={() => startLevel(activeCfg.level)}
+            >
+              Replay Level
+            </button>
+            <button
+              type="button"
+              className="zs-btn zs-btn--secondary"
+              onClick={() => {
+                zombieAudio.playTap();
+                setPhase('levels');
+              }}
+            >
+              Level Select
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* GAME OVER OVERLAY */}
+      {phase === 'lost' && (
+        <div className="zs-overlay" role="dialog" aria-modal="true" aria-label="Game Over">
+          <div className="zs-panel">
+            <h2 className="zs-panel-title">Game Over</h2>
+            <p className="zs-rotate-sub" style={{ maxWidth: 'none', textAlign: 'center' }}>
+              {outcomeInfo.loseReason || 'You did not escape in time.'}
+            </p>
+            <button
+              type="button"
+              className="zs-btn zs-btn--primary"
+              onClick={() => startLevel(activeCfg.level)}
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              className="zs-btn zs-btn--secondary"
+              onClick={() => {
+                zombieAudio.playTap();
+                setPhase('levels');
+              }}
+            >
+              Level Select
+            </button>
+          </div>
         </div>
       )}
     </div>
