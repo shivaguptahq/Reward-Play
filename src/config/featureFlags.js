@@ -11,6 +11,7 @@ export const GAME_VISIBILITY = {
   pizza_empire: false,
   tiny_kingdom: true, // Shown to users as "Zombie Survival"
   maze_escape: false,
+  car_clash: true,
 };
 
 export function isGameVisible(gameId) {

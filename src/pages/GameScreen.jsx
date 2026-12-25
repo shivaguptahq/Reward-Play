@@ -11,6 +11,7 @@ const TerritoryWarsGame = lazy(() => import('../games/territory-wars/TerritoryWa
 const PizzaEmpireGame = lazy(() => import('../games/pizza-empire/PizzaEmpireGame.jsx'));
 const TinyKingdomGame = lazy(() => import('../games/tiny-kingdom/TinyKingdomGame.jsx'));
 const MazeEscapeGame = lazy(() => import('../games/maze-escape/MazeEscapeGame.jsx'));
+const CarClashGame = lazy(() => import('../games/car-clash/CarClashGame.jsx'));
 
 function BrainBattleLoadingFallback({ error = '', onRetry, onBack }) {
   return (
@@ -82,6 +83,7 @@ export default function GameScreen() {
   else if (gameId === 'pizza_empire') View = PizzaEmpireGame;
   else if (gameId === 'tiny_kingdom') View = TinyKingdomGame;
   else if (gameId === 'maze_escape') View = MazeEscapeGame;
+  else if (gameId === 'car_clash') View = CarClashGame;
 
   const suspenseFallback =
     meta.id === 'brain_battle' ? (

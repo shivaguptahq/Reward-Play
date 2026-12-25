@@ -6,6 +6,7 @@ export const GAME_IDS = {
   PIZZA_EMPIRE: 'pizza_empire',
   TINY_KINGDOM: 'tiny_kingdom',
   MAZE_ESCAPE: 'maze_escape',
+  CAR_CLASH: 'car_clash',
 };
 
 export const MASTER_GAME_CATEGORIES = [
@@ -187,6 +188,32 @@ export const MASTER_GAMES_CATALOG = [
       minDurationMs: 12000,
     },
   },
+  {
+    id: GAME_IDS.CAR_CLASH,
+    slug: 'car_clash',
+    title: 'Car Clash',
+    description: 'Drift, cut off rivals, and collect diamonds in the arena.',
+    visible: isGameVisible(GAME_IDS.CAR_CLASH),
+    category: 'arcade',
+    accent: 'lime',
+    themeColors: {
+      primary: '#4F6D5A',
+      secondary: '#1F2E27',
+      highlight: '#B8F03C',
+      surface: '#EAF4EE',
+    },
+    rewardRange: '0.1/pickup',
+    rewardNote: '0.1 diamond per pickup • endless drift mode',
+    dailyLimitSessions: 20,
+    dailyCapDiamonds: 2.0,
+    adLimits: {},
+    roundDurationText: 'Endless',
+    order: 6,
+    rules: {
+      pickupTenths: 1,
+      minDurationMs: 3000,
+    },
+  },
 ];
 
 export const DAILY_MISSIONS_CATALOG = [
@@ -330,6 +357,7 @@ export function normalizeGameId(raw) {
   if (clean === 'pizza_empire' || clean === 'pizzaempire') return GAME_IDS.PIZZA_EMPIRE;
   if (clean === 'tiny_kingdom' || clean === 'tinykingdom') return GAME_IDS.TINY_KINGDOM;
   if (clean === 'maze_escape' || clean === 'mazeescape') return GAME_IDS.MAZE_ESCAPE;
+  if (clean === 'car_clash' || clean === 'carclash') return GAME_IDS.CAR_CLASH;
   return clean;
 }
 

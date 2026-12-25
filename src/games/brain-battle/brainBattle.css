@@ -301,6 +301,12 @@
   cursor: default;
 }
 
+.qz-opt-btn--selected {
+  background: rgba(182, 255, 59, 0.22) !important;
+  border-color: #B6FF3B !important;
+  color: #FFFFFF !important;
+}
+
 .qz-opt-btn--correct {
   background: #2ED573 !important;
   border-color: #2ED573 !important;

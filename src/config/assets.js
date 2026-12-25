@@ -12,6 +12,7 @@ import videoIconImg from '../image/video-transparent.png';
 import taskIconImg from '../image/Task Icon.webp';
 import spinWheelIconImg from '../image/spin-wheel-transparent.png';
 import referCharacterImg from '../image/refer-character-transparent.png';
+import carClashIconImg from '../assets/Car Clash/Car Clash Icon.webp';
 
 export const GAME_IMAGE_ASSETS = {
   brain_battle: brainBattleImg,
@@ -19,6 +20,7 @@ export const GAME_IMAGE_ASSETS = {
   pizza_empire: pizzaEmpireImg,
   tiny_kingdom: tinyKingdomImg,
   maze_escape: mazeEscapeImg,
+  car_clash: carClashIconImg,
 };
 
 export const APP_IMAGE_ASSETS = {
@@ -44,4 +46,5 @@ export {
   taskIconImg,
   spinWheelIconImg,
   referCharacterImg,
+  carClashIconImg,
 };

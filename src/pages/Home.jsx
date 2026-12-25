@@ -142,7 +142,7 @@ export default function Home() {
             transition={RP_SPRINGS.press}
             onClick={() => nav('/profile')}
           >
-            <UserAvatar user={user} size={38} />
+            <UserAvatar user={user} size={38} noBorder />
           </motion.button>
           <span className="home-brand-name">Reward Play</span>
         </div>
@@ -215,7 +215,8 @@ export default function Home() {
         <svg className="home-hero-wave" viewBox="0 0 240 160" fill="none" aria-hidden="true">
           <path
             d="M40 160C45 96 108 62 156 26C188 2 222 0 240 8V160H40Z"
-            fill="#B8E661"
+            fill="#14532D"
+            fillOpacity="0.14"
           />
         </svg>
 
@@ -224,8 +225,8 @@ export default function Home() {
           <p className="home-hero-sub">
             Turn puzzle &amp; arcade skills into real diamonds.
           </p>
-          <Button variant="lime" onClick={() => nav('/games')}>
-            <span>Start Playing</span>
+          <Button variant="primary" className="home-hero-cta" onClick={() => nav('/games')}>
+            <span>Earn Now</span>
             <ArrowRight size={17} strokeWidth={2.8} />
           </Button>
         </div>

@@ -19,7 +19,7 @@ function getInitial(user) {
   return trimmed ? trimmed.charAt(0).toUpperCase() : 'P';
 }
 
-export function UserAvatar({ user, size = 38, className = '' }) {
+export function UserAvatar({ user, size = 38, className = '', noBorder = false }) {
   const photoUrl = resolveTelegramPhotoUrl(user);
   const [failedUrl, setFailedUrl] = useState('');
   const showPhoto = Boolean(photoUrl) && failedUrl !== photoUrl;
@@ -33,8 +33,9 @@ export function UserAvatar({ user, size = 38, className = '' }) {
         height: size,
         borderRadius: '50%',
         backgroundColor: 'var(--rp-green-deep)',
-        border: '2px solid var(--rp-lime)',
-        boxShadow: '0 3px 10px rgba(15, 77, 46, 0.2)',
+        border: noBorder ? 'none' : '2px solid var(--rp-lime)',
+        boxShadow: noBorder ? 'none' : '0 3px 10px rgba(15, 77, 46, 0.2)',
+        outline: 'none',
         color: '#FFFFFF',
         display: 'inline-flex',
         alignItems: 'center',

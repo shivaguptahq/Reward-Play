@@ -162,13 +162,34 @@ export default function HorrorSurvivalGame() {
     };
   }, [recalcViewport]);
 
+  const resetInputState = useCallback(() => {
+    joyPidRef.current = null;
+    keysRef.current.clear();
+    inputRef.current = { moveX: 0, moveY: 0, jumpHeld: false, jumpPressed: false };
+    setJoyKnob({ x: 0, y: 0 });
+    setJumpActive(false);
+  }, []);
+
   useEffect(() => {
+    const onGlobalReset = () => resetInputState();
+    window.addEventListener('blur', onGlobalReset);
+    window.addEventListener('pointercancel', onGlobalReset);
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (claimNoticeTimerRef.current) clearTimeout(claimNoticeTimerRef.current);
+      window.removeEventListener('blur', onGlobalReset);
+      window.removeEventListener('pointercancel', onGlobalReset);
       horrorAudio.dispose();
       restorePortraitAndViewport();
     };
-  }, []);
+  }, [resetInputState]);
+
+  // Always clear stuck joystick/pointer state when leaving 'playing' (e.g. victory/pause/story)
+  useEffect(() => {
+    if (phase !== 'playing') {
+      resetInputState();
+    }
+  }, [phase, resetInputState]);
 
   const loadAssets = useCallback((isRetry = false) => {
     if (isRetry) resetHorrorPreloadCache();
@@ -219,10 +240,19 @@ export default function HorrorSurvivalGame() {
     const viewW = Math.max(480, Math.round(V2_VIEW_H * aspect));
 
     simRef.current = createV2Simulation(safeNum, { startBombs, viewWidth: viewW });
+    resetInputState();
     setLevelNum(safeNum);
     setCodeDigits([0, 0, 0]);
-    setJoyKnob({ x: 0, y: 0 });
-    inputRef.current = { moveX: 0, moveY: 0, jumpHeld: false, jumpPressed: false };
+    setHud((h) => ({
+      ...h,
+      aimMode: false,
+      codeLockOpen: false,
+      codeLockWrong: false,
+      nearInteract: null,
+      banner: '',
+      scare: '',
+      hint: '',
+    }));
     lastMsRef.current = performance.now();
 
     sessionIdRef.current = '';
@@ -233,33 +263,39 @@ export default function HorrorSurvivalGame() {
       .catch(() => {});
     setPhase('playing');
     horrorAudio.startMusic();
-  }, []);
+  }, [resetInputState]);
 
   const openStory = useCallback((num) => {
+    resetInputState();
     horrorAudio.unlock();
     horrorAudio.playClick();
     setLevelNum(Math.max(1, Math.min(15, Number(num) || 1)));
     setStoryChars(0);
     setPhase('story');
-  }, []);
+  }, [resetInputState]);
 
   const performExit = useCallback(() => {
+    resetInputState();
     horrorAudio.pauseMusic();
     restorePortraitAndViewport();
     nav('/games', { replace: true });
-  }, [nav]);
+  }, [nav, resetInputState]);
 
-  useTelegramBackButton(() => {
+  const handleBackButton = useCallback(() => {
     if (phase === 'playing') {
+      resetInputState();
       horrorAudio.pauseMusic();
       setPhase('paused');
     } else if (phase === 'paused' || phase === 'levels') {
+      resetInputState();
       setPhase('playing');
       horrorAudio.startMusic();
     } else {
       performExit();
     }
-  });
+  }, [performExit, phase, resetInputState]);
+
+  useTelegramBackButton(true, handleBackButton);
 
   // Main 60 FPS loop
   useEffect(() => {
@@ -622,6 +658,7 @@ export default function HorrorSurvivalGame() {
                 className="hg-icon-btn"
                 aria-label="Pause"
                 onClick={() => {
+                  resetInputState();
                   horrorAudio.playClick();
                   horrorAudio.pauseMusic();
                   setPhase('paused');

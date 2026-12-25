@@ -8,6 +8,7 @@ export const GAME_IDS = [
   'pizza_empire',
   'tiny_kingdom',
   'maze_escape',
+  'car_clash',
 ];
 
 export const DEFAULT_GAME_CONFIGS = {
@@ -101,6 +102,18 @@ export const DEFAULT_GAME_CONFIGS = {
     dailyDiamondCapUnits: toUnits(5),
     dailySessionLimit: 6,
     adLimits: { victory_double: 5, caught_revive: 3, pregame_item: 3 },
+    minAppVersion: '1.0.0',
+  },
+  car_clash: {
+    gameId: 'car_clash',
+    enabled: true,
+    rewardConfig: {
+      pickupDiamonds: 0.1,
+      minDurationMs: 3000,
+    },
+    dailyDiamondCapUnits: toUnits(2),
+    dailySessionLimit: 0,
+    adLimits: {},
     minAppVersion: '1.0.0',
   },
 };
@@ -417,6 +430,23 @@ export function evaluateGameSubmission({ gameId, config, sessionRow, progress, b
       isFirstClear: won && !alreadyCleared && !modeEndless,
       unlockedLevel: won && !modeEndless ? Math.max(progress?.unlockedLevel || 1, level + 1) : progress?.unlockedLevel || 1,
       replayableReward: won && alreadyCleared && !modeEndless,
+    };
+  }
+
+  if (gameId === 'car_clash') {
+    const survivedSec = Math.min(3600, Math.max(0, Math.floor(Number(body.survivedSec || effectiveDurationMs / 1000))));
+    const pickupsTenths = Math.min(500, Math.max(0, Math.floor(Number(body.pickupsTenths || 0))));
+    const eliminations = Math.min(200, Math.max(0, Math.floor(Number(body.eliminations || 0))));
+    const serverScore = survivedSec * 10 + eliminations * 50 + pickupsTenths * 25;
+    return {
+      valid: true,
+      won: false,
+      score: serverScore,
+      stars: pickupsTenths >= 10 ? 3 : pickupsTenths >= 5 ? 2 : pickupsTenths >= 1 ? 1 : 0,
+      // Diamonds are credited strictly per validated pickup in /api/games/car-clash/pickup
+      baseRewardUnits: 0,
+      unlockedLevel: 1,
+      replayableReward: false,
     };
   }
 

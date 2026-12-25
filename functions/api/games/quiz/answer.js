@@ -75,9 +75,17 @@ export async function onRequestPost(context) {
   const sessionOptions = Array.isArray(metrics.questionOptionSets?.[questionIndex])
     ? metrics.questionOptionSets[questionIndex]
     : metrics.questionsPublic?.[questionIndex]?.options || q.options;
+  const sessionOptionIds = Array.isArray(metrics.questionOptionIds?.[questionIndex])
+    ? metrics.questionOptionIds[questionIndex]
+    : sessionOptions.map((_, oi) => `${q.id}_opt_${oi}`);
   const sessionCorrectId = Array.isArray(metrics.questionCorrectIds)
     ? Number(metrics.questionCorrectIds[questionIndex])
     : Number(q.correctId);
+  const sessionCorrectOptionId =
+    (Array.isArray(metrics.questionCorrectOptionIds) &&
+      metrics.questionCorrectOptionIds[questionIndex]) ||
+    sessionOptionIds[sessionCorrectId] ||
+    `${q.id}_opt_${sessionCorrectId}`;
   const sessionCorrectText =
     (Array.isArray(metrics.questionCorrectTexts) && metrics.questionCorrectTexts[questionIndex]) ||
     sessionOptions?.[sessionCorrectId] ||
@@ -87,6 +95,10 @@ export async function onRequestPost(context) {
     q.difficulty ||
     'easy';
 
+  const selectedOptionId =
+    typeof body.selectedOptionId === 'string' && body.selectedOptionId.trim().length > 0
+      ? body.selectedOptionId.trim()
+      : null;
   const selectedOptionText =
     typeof body.selectedOptionText === 'string' && body.selectedOptionText.trim().length > 0
       ? body.selectedOptionText
@@ -96,7 +108,14 @@ export async function onRequestPost(context) {
   let resolvedOption = selectedOption;
   let isCorrect = false;
 
-  if (!timedOut && selectedOptionText !== null) {
+  if (!timedOut && selectedOptionId !== null) {
+    const matchedIdx = sessionOptionIds.indexOf(selectedOptionId);
+    if (matchedIdx < 0) {
+      return errorJson('INVALID_OPTION', 'Selected option ID does not belong to this question.', 400);
+    }
+    resolvedOption = matchedIdx;
+    isCorrect = selectedOptionId === sessionCorrectOptionId;
+  } else if (!timedOut && selectedOptionText !== null) {
     if (!Array.isArray(sessionOptions) || !sessionOptions.includes(selectedOptionText)) {
       return errorJson('INVALID_OPTION', 'Selected option does not belong to this question.', 400);
     }
@@ -126,7 +145,11 @@ export async function onRequestPost(context) {
     questionId: q.id,
     difficulty,
     selectedOption: timedOut ? null : resolvedOption,
+    selectedOptionId: timedOut ? null : selectedOptionId || sessionOptionIds[resolvedOption] || null,
+    selectedOptionText: timedOut ? null : selectedOptionText || sessionOptions?.[resolvedOption] || null,
     correctId: sessionCorrectId,
+    correctOptionId: sessionCorrectOptionId,
+    correctOptionText: sessionCorrectText,
     explanation: q.explanation,
     timedOut,
     correct: isCorrect,

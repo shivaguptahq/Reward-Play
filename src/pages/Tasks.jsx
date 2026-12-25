@@ -8,7 +8,7 @@ import { useTasks } from '../hooks/useTasks.js';
 import { useTelegramBackButton } from '../hooks/useTelegramBackButton.js';
 import { getCheckInSummary } from '../constants/checkin.js';
 import { GiftBoxArt, TrophyArt } from '../components/art/GameArt.jsx';
-import { Card, EmptyState, Tabs, TaskRow } from '../components/ui/index.js';
+import { EmptyState, Tabs, TaskRow } from '../components/ui/index.js';
 import AdsgramTaskCard from '../components/AdsgramTaskCard.jsx';
 import SnakeGameModal from '../components/SnakeGameModal.jsx';
 import './Tasks.css';
@@ -87,7 +87,6 @@ export default function Tasks() {
   const checkInSummary = getCheckInSummary(state.checkIn);
   const snakeItem = sortedTasks.find((item) => item.task.type === 'snake');
   const adItem = sortedTasks.find((item) => item.task.type === 'ad');
-  const totalDiamondsToday = snakeItem?.vm?.eaten || 0;
 
   return (
     <div className="tasks-page">
@@ -145,9 +144,8 @@ export default function Tasks() {
             <TaskRow
               icon={<Gamepad2 size={22} />}
               title="Play Snake Rush"
-              rewardText={`+${snakeItem.vm.nextReward.toFixed(1)} Diamond`}
+              buttonLabel="Up to 100"
               status="go"
-              actionLabel="Go"
               onAction={() => setSnakeOpen(true)}
             />
           )}
@@ -173,20 +171,8 @@ export default function Tasks() {
                     />
                   }
                   title={adItem.task.title}
-                  subtitle={
-                    limitReached
-                      ? 'Daily limit reached. Come back tomorrow.'
-                      : `${watchedCount} / ${maxAds} watched today`
-                  }
-                  rewardText={`+${adItem.task.rewardPerAd}`}
+                  buttonLabel="Up to 500"
                   status={limitReached ? 'claimed' : 'go'}
-                  actionLabel={
-                    isWatchingAd
-                      ? 'Loading...'
-                      : limitReached
-                      ? 'Limit'
-                      : 'Go'
-                  }
                   loading={isWatchingAd}
                   disabled={isWatchingAd || limitReached}
                   onAction={() => watchAdTask(adItem.task)}
@@ -200,11 +186,7 @@ export default function Tasks() {
           <TaskRow
             icon={<Flame size={22} />}
             title="Daily Check-in Streak"
-            rewardText={
-              checkInSummary.allClaimed
-                ? '7/7 Complete'
-                : `+${checkInSummary.displayReward} Diamonds`
-            }
+            rewardValue={checkInSummary.displayReward}
             status={
               checkInSummary.alreadyClaimedToday || checkInSummary.allClaimed
                 ? 'claimed'
@@ -218,9 +200,7 @@ export default function Tasks() {
             gold
             icon={<TrophyArt size={28} />}
             title="Complete Daily Goals"
-            rewardText={`+${chest.rewardAmount} Diamonds`}
-            progressCurrent={chest.completedCount}
-            progressTarget={chest.targetCount}
+            rewardValue={chest.rewardAmount}
             status={
               chest.claimed
                 ? 'claimed'
@@ -231,14 +211,6 @@ export default function Tasks() {
             disabled={bonusBusy}
             onAction={claimDailyChest}
           />
-
-          {snakeItem && totalDiamondsToday > 0 && (
-            <Card variant="soft" style={{ padding: 12 }}>
-              <div className="rp-caption">
-                Snake progress today: <strong className="tabular">{totalDiamondsToday}</strong> items eaten
-              </div>
-            </Card>
-          )}
         </section>
       )}
 
@@ -251,18 +223,14 @@ export default function Tasks() {
                 gold
                 icon={<Trophy size={22} color="#9E6200" />}
                 title="Reach 500 Weekly Score"
-                rewardText="+10 Diamonds"
-                progressCurrent={500}
-                progressTarget={500}
+                rewardValue={10}
                 status={demoWeeklyClaimed ? 'claimed' : 'claim'}
                 onAction={() => setDemoWeeklyClaimed(true)}
               />
               <TaskRow
                 icon={<Gamepad2 size={22} />}
                 title="Complete 15 Valid Games"
-                rewardText="+8 Diamonds"
-                progressCurrent={6}
-                progressTarget={15}
+                rewardValue={8}
                 status="locked"
                 onAction={() => {}}
               />
@@ -285,9 +253,8 @@ export default function Tasks() {
           <TaskRow
             icon={<Users size={22} />}
             title="Invite a Friend"
-            rewardText="+10 Diamonds"
+            rewardValue={10}
             status="go"
-            actionLabel="Go"
             onAction={() => nav('/referral')}
           />
 
@@ -296,9 +263,7 @@ export default function Tasks() {
               gold
               icon={<TrophyArt size={28} />}
               title="Win All 3 Game Modes"
-              rewardText="+15 Diamonds"
-              progressCurrent={1}
-              progressTarget={3}
+              rewardValue={15}
               status="locked"
               onAction={() => {}}
             />

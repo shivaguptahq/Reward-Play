@@ -62,13 +62,19 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
 
     const unseen = fisherYatesShuffle(catPool.filter((q) => !excludedIds.has(q.id)));
     const seenFallback = fisherYatesShuffle(catPool.filter((q) => excludedIds.has(q.id)));
-    const selected = [...unseen, ...seenFallback].slice(0, 10).map((q, index) => ({
-      index,
-      id: q.id,
-      category: normalizedCat,
-      text: q.text,
-      options: fisherYatesShuffle(q.options),
-    }));
+    const selected = [...unseen, ...seenFallback].slice(0, 10).map((q, index) => {
+      const optionItems = fisherYatesShuffle(
+        q.options.map((text, oi) => ({ id: `${q.id}_opt_${oi}`, text }))
+      );
+      return {
+        index,
+        id: q.id,
+        category: normalizedCat,
+        text: q.text,
+        optionItems,
+        options: optionItems.map((o) => o.text),
+      };
+    });
 
     const st = _loadDemoState();
     st.continuePlaying = { gameId: 'brain_battle', level: 1, mode };
@@ -116,6 +122,8 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
     ? res.questions.map((q) => q.id)
     : [];
 
+  const optionIdSets = Array.isArray(res?.questionOptionIds) ? res.questionOptionIds : [];
+
   const hydratedQuestions = ids.map((id, index) => {
     const custom = customMap.get(id);
     const localQ = lookup.get(id);
@@ -126,12 +134,20 @@ export async function startQuizSession({ category = QUIZ_CATEGORIES[0], mode = '
     if (!source || !Array.isArray(source.options) || source.options.length !== 4) {
       throw new Error('Unable to load quiz questions from local storage.');
     }
+    const serverOptIds = Array.isArray(optionIdSets[index]) ? optionIdSets[index] : [];
+    const optionItems = fisherYatesShuffle(
+      source.options.map((text, oi) => ({
+        id: serverOptIds[oi] || `${source.id}_opt_${oi}`,
+        text,
+      }))
+    );
     return {
       index,
       id: source.id,
       category: source.category || normalizedCat,
       text: source.text,
-      options: fisherYatesShuffle(source.options),
+      optionItems,
+      options: optionItems.map((o) => o.text),
     };
   });
 
@@ -146,6 +162,7 @@ export async function submitQuizAnswer({
   sessionId,
   questionIndex,
   selectedOption,
+  selectedOptionId = null,
   selectedOptionText = null,
   timedOut = false,
 }) {
@@ -197,7 +214,14 @@ export async function submitQuizAnswer({
 
   return apiRequest('/api/games/quiz/answer', {
     method: 'POST',
-    body: { sessionId, questionIndex, selectedOption, selectedOptionText, timedOut },
+    body: {
+      sessionId,
+      questionIndex,
+      selectedOption,
+      selectedOptionId,
+      selectedOptionText,
+      timedOut,
+    },
   });
 }
 

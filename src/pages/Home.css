@@ -83,8 +83,8 @@
 .home-hero {
   position: relative;
   border-radius: var(--rp-radius-hero);
-  background: linear-gradient(135deg, #125E38 0%, var(--rp-green-deep) 72%, #0A3821 100%);
-  color: #FFFFFF;
+  background: linear-gradient(135deg, #A3E635 0%, #65A30D 100%);
+  color: #052E16;
   padding: 22px 18px 24px;
   overflow: hidden;
   box-shadow: var(--rp-shadow-hero);
@@ -101,7 +101,7 @@
   width: 68%;
   height: 92%;
   pointer-events: none;
-  opacity: 0.24;
+  opacity: 1;
 }
 
 .home-hero-copy {
@@ -118,14 +118,23 @@
   font-weight: 900;
   line-height: 1.12;
   letter-spacing: -0.02em;
-  color: #FFFFFF;
+  color: #052E16;
 }
 
 .home-hero-sub {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.38;
-  color: rgba(255, 253, 245, 0.86);
+  color: rgba(5, 46, 22, 0.86);
+}
+
+.home-hero-cta {
+  min-height: 41.8px;
+  height: 41.8px;
+  padding: 9px 20px;
+  background: #0F4D2E;
+  color: #FFFFFF;
+  box-shadow: 0 8px 18px rgba(5, 46, 22, 0.28);
 }
 
 .home-hero-visual {

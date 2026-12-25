@@ -64,6 +64,13 @@ export async function onRequestPost(context) {
       : Array.isArray(meta.questionsPublic)
       ? meta.questionsPublic.map((q) => q.id)
       : [];
+    const optionIds = Array.isArray(meta.questionOptionIds)
+      ? meta.questionOptionIds
+      : Array.isArray(meta.questionOptionSets)
+      ? meta.questionOptionSets.map((opts, qi) =>
+          (opts || []).map((_, oi) => `${ids[qi]}_opt_${oi}`)
+        )
+      : [];
     const customQuestions = Array.isArray(meta.questionsPublic)
       ? meta.questionsPublic.filter((q) => !BUILTIN_BY_ID.has(q.id))
       : [];
@@ -74,6 +81,7 @@ export async function onRequestPost(context) {
         category: meta.category || category,
         mode: existing.mode,
         questionIds: ids,
+        questionOptionIds: optionIds,
         ...(customQuestions.length > 0 ? { customQuestions } : {}),
         startedAt: Number(existing.started_at),
       });
@@ -96,12 +104,18 @@ export async function onRequestPost(context) {
   const bbCounter = counters.brain_battle || { rewardedSessions: 0, diamondsEarnedUnits: 0, adCounts: {} };
   const dailyQuizLimit = Number(configs.brain_battle?.dailySessionLimit || 5);
 
+  const questionOptionIds = questions.map((q) =>
+    q.options.map((_, oi) => `${q.id}_opt_${oi}`)
+  );
+
   const metrics = {
     category,
     mode,
     nextQuizSeq,
     questionIds: questions.map((q) => q.id),
+    questionOptionIds,
     questionCorrectIds: questions.map((q) => q.correctId),
+    questionCorrectOptionIds: questions.map((q, qi) => questionOptionIds[qi][q.correctId]),
     questionCorrectTexts: questions.map((q) => q.options[q.correctId]),
     questionOptionSets: questions.map((q) => q.options),
     questionDifficulties: questions.map((q) => q.difficulty),
@@ -141,6 +155,7 @@ export async function onRequestPost(context) {
     category,
     mode,
     questionIds: metrics.questionIds,
+    questionOptionIds: metrics.questionOptionIds,
     ...(customQuestions.length > 0 ? { customQuestions } : {}),
     startedAt: now,
     rewardedQuizzesToday: bbCounter.rewardedSessions,

@@ -46,6 +46,7 @@ export default function BrainBattleGame() {
   const [qIndex, setQIndex] = useState(0);
   const [timeLeftMs, setTimeLeftMs] = useState(QUESTION_DURATION_MS);
   const [lockedAnswer, setLockedAnswer] = useState(null); // null | -1 (timeout) | 0..3
+  const [lockedOptionId, setLockedOptionId] = useState(null);
   const [answerFeedback, setAnswerFeedback] = useState(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [toast, setToast] = useState('');
@@ -67,6 +68,8 @@ export default function BrainBattleGame() {
   const isSubmittingAnswerRef = useRef(false);
   const claimLockRef = useRef(false);
   const startLockRef = useRef(false);
+  const questionSeqRef = useRef(0);
+  const activeSessionRef = useRef('');
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -105,6 +108,8 @@ export default function BrainBattleGame() {
 
   const resetFinishedQuizToHome = useCallback(() => {
     if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+    questionSeqRef.current += 1;
+    activeSessionRef.current = '';
     isSubmittingAnswerRef.current = false;
     claimLockRef.current = false;
     startLockRef.current = false;
@@ -112,6 +117,9 @@ export default function BrainBattleGame() {
     setWheelMoving(false);
     setQuestions([]);
     setSessionId('');
+    setLockedAnswer(null);
+    setLockedOptionId(null);
+    setAnswerFeedback(null);
     setResultData(null);
     setClaimed(false);
     setClaimingAction(null);
@@ -177,11 +185,14 @@ export default function BrainBattleGame() {
 
       try {
         const res = await startQuizSession({ category: categoryToPlay, mode: 'standard' });
+        questionSeqRef.current += 1;
+        activeSessionRef.current = res.sessionId;
         setSessionId(res.sessionId);
         setQuestions(res.questions || []);
         setQIndex(0);
         setCorrectCount(0);
         setLockedAnswer(null);
+        setLockedOptionText(null);
         setAnswerFeedback(null);
         elapsedActiveMsRef.current = 0;
         lastTickTsRef.current = performance.now();
@@ -224,22 +235,40 @@ export default function BrainBattleGame() {
   }, []);
 
   const handleAnswerSubmit = useCallback(
-    async (optIdx, { timedOut = false } = {}) => {
+    async (optIdx, { timedOut = false, optionId = null, optionText = null } = {}) => {
       if (phase !== 'playing' || lockedAnswer !== null || isSubmittingAnswerRef.current) return;
 
+      const currentQuestion = questions[qIndex];
+      const fallbackItem = !timedOut && optIdx !== null ? currentQuestion?.optionItems?.[optIdx] : null;
+      const chosenId = !timedOut ? optionId || fallbackItem?.id || null : null;
+      const chosenText =
+        !timedOut && optionText !== null
+          ? optionText
+          : fallbackItem?.text ?? currentQuestion?.options?.[optIdx] ?? null;
+
+      // Capture token to ignore stale server responses after question changes or restarts
+      const activeSeq = questionSeqRef.current;
+      const activeSid = sessionId;
+
+      // 1. INSTANT lock & visual highlight BEFORE any network call (0ms delay!)
       isSubmittingAnswerRef.current = true;
       setLockedAnswer(timedOut || optIdx === null ? -1 : optIdx);
+      setLockedOptionId(timedOut ? null : chosenId);
 
       try {
-        const chosenText =
-          !timedOut && optIdx !== null ? questions[qIndex]?.options?.[optIdx] ?? null : null;
         const res = await submitQuizAnswer({
-          sessionId,
+          sessionId: activeSid,
           questionIndex: qIndex,
           selectedOption: timedOut ? null : optIdx,
+          selectedOptionId: chosenId,
           selectedOptionText: chosenText,
           timedOut,
         });
+
+        // Guard against stale response from a previous question or session
+        if (questionSeqRef.current !== activeSeq || activeSessionRef.current !== activeSid) {
+          return;
+        }
 
         setCorrectCount(res.correctCount);
         setAnswerFeedback(res);
@@ -254,13 +283,18 @@ export default function BrainBattleGame() {
 
         if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
         advanceTimerRef.current = setTimeout(() => {
+          if (questionSeqRef.current !== activeSeq || activeSessionRef.current !== activeSid) {
+            return;
+          }
+          questionSeqRef.current += 1;
           isSubmittingAnswerRef.current = false;
           const nextIdx = qIndex + 1;
           if (nextIdx >= questions.length) {
-            loadResultPreview(sessionId);
+            loadResultPreview(activeSid);
           } else {
             setQIndex(nextIdx);
             setLockedAnswer(null);
+            setLockedOptionId(null);
             setAnswerFeedback(null);
             elapsedActiveMsRef.current = 0;
             lastTickTsRef.current = performance.now();
@@ -268,12 +302,16 @@ export default function BrainBattleGame() {
           }
         }, timedOut ? 350 : ADVANCE_DELAY_MS);
       } catch {
+        if (questionSeqRef.current !== activeSeq || activeSessionRef.current !== activeSid) {
+          return;
+        }
         isSubmittingAnswerRef.current = false;
         setLockedAnswer(null);
+        setLockedOptionId(null);
         showToast('Network issue — please tap again.');
       }
     },
-    [loadResultPreview, lockedAnswer, phase, qIndex, questions.length, sessionId, showToast]
+    [loadResultPreview, lockedAnswer, phase, qIndex, questions, sessionId, showToast]
   );
 
   // 5-second neon lime timer using active frame deltas (pauses in background / dialog)
@@ -530,26 +568,33 @@ export default function BrainBattleGame() {
             <h2 className="qz-question-text">{currentQ.text}</h2>
 
             <div className="qz-options">
-              {currentQ.options.map((optText, idx) => {
+              {(currentQ.optionItems || currentQ.options.map((t, oi) => ({ id: `${currentQ.id}_opt_${oi}`, text: t }))).map((opt, idx) => {
                 const answered = answerFeedback !== null;
-                const isRight = answered && answerFeedback.correctId === idx;
+                const isSelected = lockedOptionId !== null && opt.id === lockedOptionId;
+                const serverCorrectId = answerFeedback?.correctOptionId;
+                const isRight =
+                  answered &&
+                  (serverCorrectId
+                    ? opt.id === serverCorrectId
+                    : answerFeedback.correct && isSelected);
                 const isWrongSelected =
-                  answered && lockedAnswer === idx && !answerFeedback.correct;
+                  answered && isSelected && !answerFeedback.correct;
 
                 let cls = 'qz-opt-btn';
                 if (isRight) cls += ' qz-opt-btn--correct';
                 else if (isWrongSelected) cls += ' qz-opt-btn--wrong';
+                else if (!answered && isSelected) cls += ' qz-opt-btn--selected';
 
                 return (
                   <motion.button
-                    key={`${currentQ.id}_${idx}`}
+                    key={opt.id}
                     type="button"
                     className={cls}
                     disabled={lockedAnswer !== null}
                     whileTap={lockedAnswer === null ? { scale: 0.98 } : undefined}
-                    onClick={() => handleAnswerSubmit(idx)}
+                    onClick={() => handleAnswerSubmit(idx, { optionId: opt.id, optionText: opt.text })}
                   >
-                    <span>{optText}</span>
+                    <span>{opt.text}</span>
                   </motion.button>
                 );
               })}
