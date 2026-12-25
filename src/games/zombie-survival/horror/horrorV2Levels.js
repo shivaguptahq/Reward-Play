@@ -5,6 +5,8 @@
 // Level 3 countable props (3 Graves, 2 Red Windows, 4 Broken Lamps = 3-2-4) are ONLY in lit sections.
 
 import { buildLevel1V3 } from './horrorLevel1Fast.js';
+import { buildLevels2to5 } from './horrorLevels2to5.js';
+import { buildLevels6to15 } from './horrorLevels6to15.js';
 
 export const V2_FLOOR_Y = 262;
 export const V2_VIEW_H = 300;
@@ -14,27 +16,29 @@ export const V2_HIGH_LEDGE_H = 230; // Strictly > 197.5px double-jump peak (impo
 export const V2_CHASE_RUNNER_SPEED = 150; // Strictly < 185px/s hero speed!
 
 export const V2_LEVEL_LIST = [
-  { level: 1, name: 'The First Night', bgKey: 'BG1', diamonds: 1, story: 'Run for the red EXIT gate!', targetSec: 55, built: true },
-  { level: 2, name: 'Empty Streets', bgKey: 'BG1', diamonds: 2, story: 'Rebuilding in L1 v3 style.', targetSec: 55, built: false },
-  { level: 3, name: 'They Run Now', bgKey: 'BG2', diamonds: 1, story: 'Rebuilding in L1 v3 style.', targetSec: 55, built: false },
-  { level: 4, name: 'The Generator', bgKey: 'BG1', diamonds: 3, story: 'Factory yard, lifts, carry 2 fuses.', targetSec: 200, built: false },
-  { level: 5, name: 'Poisoned Ground', bgKey: 'BG2', diamonds: 2, story: 'Toxic farm, floating barrels, valves.', targetSec: 200, built: false },
-  { level: 6, name: 'The Big One', bgKey: 'BG3', diamonds: 2, story: 'Warehouse; avoid Brutes using upper beams.', targetSec: 205, built: false },
-  { level: 7, name: 'Lost Child', bgKey: 'BG2', diamonds: 3, story: 'Apartments; find child and lead to exit.', targetSec: 210, built: false },
-  { level: 8, name: 'Burning Road', bgKey: 'BG4', diamonds: 1, story: 'Wrecks, fire strips, hydrant switches.', targetSec: 210, built: false },
-  { level: 9, name: 'Cold Silence', bgKey: 'BG3', diamonds: 2, story: 'Ice floors, 3 keys on branching paths.', targetSec: 215, built: false },
-  { level: 10, name: 'Broken Bridge', bgKey: 'BG4', diamonds: 3, story: 'Collapsing planks, moving platforms.', targetSec: 215, built: false },
-  { level: 11, name: 'The Laboratory', bgKey: 'BG5', diamonds: 2, story: 'Lasers, lifts, power lamps, code lock.', targetSec: 220, built: false },
-  { level: 12, name: 'Blood Moon', bgKey: 'BG3', diamonds: 1, story: 'Graveyard, faster zombies, symbol order.', targetSec: 220, built: false },
-  { level: 13, name: 'The Last Signal', bgKey: 'BG4', diamonds: 3, story: 'Radio station, blackouts, frequency dials.', targetSec: 225, built: false },
-  { level: 14, name: 'Into the Nest', bgKey: 'BG5', diamonds: 2, story: 'Organic caves; place 3 charges.', targetSec: 230, built: false },
-  { level: 15, name: 'Patient Zero', bgKey: 'BG5', diamonds: 3, story: 'Puzzle chase: drop 3 gates, reach helicopter.', targetSec: 240, built: false },
+  { level: 1, name: 'The First Night', bgKey: 'BG1', diamonds: 4, story: 'Run for the red EXIT gate!', targetSec: 55, built: true },
+  { level: 2, name: 'Moving Rocks', bgKey: 'BG2', diamonds: 4, story: 'Ride the drifting rocks to EXIT!', targetSec: 55, built: true },
+  { level: 3, name: 'Sleeping Runners', bgKey: 'BG3', diamonds: 4, story: 'Move high — do not wake them!', targetSec: 55, built: true },
+  { level: 4, name: 'Vanishing Chains', bgKey: 'BG4', diamonds: 4, story: 'Time every rock before it fades!', targetSec: 55, built: true },
+  { level: 5, name: 'Poison Pits', bgKey: 'BG5', diamonds: 4, story: 'Stay above the toxic sludge!', targetSec: 55, built: true },
+  { level: 6, name: 'Bridge Breaker', bgKey: 'BG1', diamonds: 4, story: 'Brutes smash the bridges behind you!', targetSec: 55, built: true },
+  { level: 7, name: 'Falling Debris', bgKey: 'BG2', diamonds: 4, story: 'Watch the shadows above!', targetSec: 55, built: true },
+  { level: 8, name: 'Fire Gaps', bgKey: 'BG3', diamonds: 4, story: 'Leap over the burning gaps!', targetSec: 55, built: true },
+  { level: 9, name: 'Slippery Ice', bgKey: 'BG4', diamonds: 4, story: 'Low grip — time every stop!', targetSec: 55, built: true },
+  { level: 10, name: 'Collapsing Chase', bgKey: 'BG5', diamonds: 4, story: 'Run as the whole bridge drops!', targetSec: 55, built: true },
+  { level: 11, name: 'The Lifts', bgKey: 'BG1', diamonds: 4, story: 'Ride the lifts to the roof!', targetSec: 55, built: true },
+  { level: 12, name: 'Faster Horde', bgKey: 'BG2', diamonds: 4, story: 'Outrun the relentless horde!', targetSec: 55, built: true },
+  { level: 13, name: 'Blackout Flashes', bgKey: 'BG3', diamonds: 4, story: 'Darkness strikes between flashes!', targetSec: 55, built: true },
+  { level: 14, name: 'Toxic Flood', bgKey: 'BG4', diamonds: 4, story: 'Climb — the toxic tide is rising!', targetSec: 55, built: true },
+  { level: 15, name: 'Boss Escape', bgKey: 'BG5', diamonds: 4, story: 'Bomb the Boss & reach the chopper!', targetSec: 55, built: true },
 ];
 
 export function buildV2Level(levelNum) {
   const F = V2_FLOOR_Y;
 
   if (levelNum === 1) return buildLevel1V3(F);
+  if (levelNum >= 2 && levelNum <= 5) return buildLevels2to5(levelNum, F);
+  return buildLevels6to15(levelNum, F);
 
   if (levelNum === 2) {
     // Level 2: Empty Streets (BG1) — 18,100px end-to-end

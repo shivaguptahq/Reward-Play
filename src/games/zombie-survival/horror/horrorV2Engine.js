@@ -26,14 +26,15 @@ function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
 
-// 5 distinct zombie roles built from the 3 supplied PNGs via scale & subtle tint
-// All chaser speeds stay strictly slower than hero runSpeed (185 px/s)!
+// 5 distinct zombie roles built from the 3 supplied PNGs — ORIGINAL IMAGE COLOURS ONLY (no tints!)
+// Roles differ strictly by size (renderH), speed, HP, and movement. All chasers < hero (185 px/s).
 export const ZOMBIE_ROLE_DEFS = {
-  walker: { type: 'lvl1', speed: 110, renderH: 64, tint: null, canJump: false, breaksCrumble: false },
-  runner: { type: 'lvl2', speed: 150, renderH: 66, tint: 'rgba(239, 68, 68, 0.24)', canJump: false, breaksCrumble: false },
-  jumper: { type: 'lvl2', speed: 140, renderH: 62, tint: 'rgba(56, 189, 248, 0.26)', canJump: true, breaksCrumble: false },
-  brute: { type: 'lvl3', speed: 90, renderH: 94, tint: 'rgba(249, 115, 22, 0.28)', canJump: false, breaksCrumble: true },
-  crawler: { type: 'lvl1', speed: 110, renderH: 48, tint: 'rgba(74, 222, 128, 0.26)', canJump: false, breaksCrumble: false },
+  walker: { type: 'lvl1', speed: 110, hp: 50, renderH: 64, tint: null, canJump: false, breaksCrumble: false },
+  runner: { type: 'lvl2', speed: 150, hp: 100, renderH: 68, tint: null, canJump: false, breaksCrumble: false },
+  jumper: { type: 'lvl2', speed: 140, hp: 100, renderH: 58, tint: null, canJump: true, breaksCrumble: false },
+  brute: { type: 'lvl3', speed: 90, hp: 175, renderH: 96, tint: null, canJump: false, breaksCrumble: true },
+  crawler: { type: 'lvl1', speed: 110, hp: 50, renderH: 44, tint: null, canJump: false, breaksCrumble: false },
+  boss: { type: 'lvl3', speed: 108, hp: 500, renderH: 122, tint: null, canJump: true, breaksCrumble: true },
 };
 
 function makeZombieEntity(z, floorY, idFallback) {
@@ -59,9 +60,12 @@ function makeZombieEntity(z, floorY, idFallback) {
     maxX: z.maxX ?? z.x + 240,
     speed: z.speed ?? rDef.speed,
     facing: z.facing ?? -1,
+    hp: z.hp ?? rDef.hp,
+    maxHp: z.hp ?? rDef.hp,
     damage: cfg.damage,
     chasing: false,
     behindFence: Boolean(z.behindFence),
+    sleeping: Boolean(z.sleeping),
     state: z.startRise ? 'rise' : 'walk',
     stateTimer: z.startRise ? 0.42 : 0,
     riseOffset: z.startRise ? 44 : 0,
@@ -163,6 +167,8 @@ export function createV2Simulation(levelNum, options = {}) {
     pickups: level.pickups.map((pk) => ({ ...pk })),
     debrisZones: level.debrisZones.map((d) => ({ ...d })),
     movingPlatforms: level.movingPlatforms.map((mp) => ({ ...mp, prevX: mp.x })),
+    movingLifts: (level.movingLifts || []).map((ml) => ({ ...ml, prevY: ml.y })),
+    toxicFloodY: level.toxicFlood ? level.toxicFlood.startY : null,
     leverRocks: (level.leverRocks || []).map((lr) => ({ ...lr, prevX: lr.x })),
     crumbleState: Object.fromEntries(
       level.platforms
@@ -577,21 +583,29 @@ function detonateBomb(sim) {
   sim.flashAlpha = 0.66;
   sim.events.push({ type: 'bomb_explode' });
 
+  // Bomb deals 100 damage inside blast radius (boss loses 20% of max HP per bomb).
+  // HP: walker 50, runner 100, jumper 100, brute 175 (survives 1 bomb, dies on 2nd).
   const alive = sim.zombies.filter((z) => z.state !== 'death' && !z.behindFence);
-  const hitAny = alive.some((z) => Math.hypot(z.x - b.x, z.y - z.h * 0.5 - b.y) <= blastRadius);
-  if (hitAny && BOMB_KILL_ALL_ON_SCREEN_IF_ANY_HIT) {
-    let count = 0;
-    for (const z of alive) {
-      const onScreen = z.x >= sim.camX - 40 && z.x <= sim.camX + sim.viewWidth + 40;
-      if (onScreen || Math.hypot(z.x - b.x, z.y - z.h * 0.5 - b.y) <= blastRadius) {
+  let hitCount = 0;
+  let killCount = 0;
+  for (const z of alive) {
+    const dist = Math.hypot(z.x - b.x, z.y - z.h * 0.5 - b.y);
+    if (dist <= blastRadius) {
+      const dmg = z.role === 'boss' ? Math.round(z.maxHp * 0.2) : 100;
+      z.hp = Math.max(0, z.hp - dmg);
+      z.hitFlashSec = 0.24;
+      addText(sim, z.x, z.y - z.renderH - 6, `-${dmg}`, '#FDE047');
+      hitCount += 1;
+      if (z.hp <= 0) {
         z.state = 'death';
         z.deathProgress = 0;
         sim.kills += 1;
-        count += 1;
+        killCount += 1;
       }
     }
-    if (count > 0) addText(sim, b.x, b.y - 34, `BOOM! x${count}`, '#FDE047');
   }
+  if (killCount > 0) addText(sim, b.x, b.y - 34, `BOOM! x${killCount}`, '#FDE047');
+  else if (hitCount > 0) addText(sim, b.x, b.y - 34, 'HIT!', '#FB923C');
 }
 
 export function stepV2Simulation(sim, rawDt, input = {}) {
@@ -646,6 +660,15 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
   }
 
   // Moving platforms & lever-called moving rocks
+  for (const ml of sim.movingLifts) {
+    const hw = hero.w * 0.45;
+    if (hero.x + hw > ml.x && hero.x - hw < ml.x + ml.w && hero.vy >= 0 && prevY <= ml.prevY + 14 && hero.y >= ml.y) {
+      hero.y = ml.y;
+      hero.vy = 0;
+      hero.grounded = true;
+    }
+  }
+
   for (const mp of sim.movingPlatforms) {
     mp.prevX = mp.x;
     mp.x = mp.baseX + Math.sin(sim.elapsedSec * (mp.speed / Math.max(40, mp.rangeX)) + mp.phase) * mp.rangeX;
@@ -696,6 +719,23 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
     }
   }
 
+  // Vertical lifts (Level 11)
+  for (const ml of sim.movingLifts) {
+    ml.prevY = ml.y;
+    ml.y = ml.baseY + Math.sin(sim.elapsedSec * (ml.speed / Math.max(30, ml.rangeY)) + ml.phase) * ml.rangeY;
+  }
+  // Rising toxic flood (Level 14)
+  if (level.toxicFlood && sim.toxicFloodY !== null) {
+    sim.toxicFloodY = Math.max(level.toxicFlood.minY, sim.toxicFloodY - level.toxicFlood.riseSpeed * dtRaw);
+    if (hero.y >= sim.toxicFloodY + 6) damageHero(sim, 15, hero.x);
+  }
+  // Fire gaps (Level 8)
+  for (const fg of level.fireGaps || []) {
+    if (hero.x > fg.x && hero.x < fg.x + fg.w && hero.y >= level.floorY - 12) {
+      damageHero(sim, 15, fg.x + fg.w / 2);
+    }
+  }
+
   // Hero timers
   if (hero.invulnLeftSec > 0) hero.invulnLeftSec = Math.max(0, hero.invulnLeftSec - dt);
   if (hero.hurtFlashSec > 0) hero.hurtFlashSec = Math.max(0, hero.hurtFlashSec - dt);
@@ -715,7 +755,8 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
     hero.vx *= 0.8;
   } else if (hero.hurtKnockTimer <= 0) {
     const targetVx = moveX * HORROR_PHYSICS.runSpeed;
-    hero.vx += (targetVx - hero.vx) * Math.min(1, (Math.abs(targetVx) > 1 ? 15 : 18) * dt);
+    const accel = level.iceLevel ? (Math.abs(targetVx) > 1 ? 3.2 : 1.6) : (Math.abs(targetVx) > 1 ? 15 : 18);
+    hero.vx += (targetVx - hero.vx) * Math.min(1, accel * dt);
     if (Math.abs(moveX) > 0.1) hero.facing = moveX > 0 ? 1 : -1;
   } else {
     hero.vx *= Math.pow(0.2, dt);
@@ -830,6 +871,15 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
     }
   }
 
+  for (const ml of sim.movingLifts) {
+    const hw = hero.w * 0.45;
+    if (hero.x + hw > ml.x && hero.x - hw < ml.x + ml.w && hero.vy >= 0 && prevY <= ml.prevY + 14 && hero.y >= ml.y) {
+      hero.y = ml.y;
+      hero.vy = 0;
+      hero.grounded = true;
+    }
+  }
+
   for (const mp of sim.movingPlatforms) {
     const hw = hero.w * 0.45;
     if (hero.x + hw > mp.x && hero.x - hw < mp.x + mp.w && hero.vy >= 0 && prevY <= mp.y + 10 && hero.y >= mp.y) {
@@ -850,6 +900,13 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
   }
 
   if (!wasGrounded && hero.grounded) hero.landTimer = 0.14;
+
+  // Poison pits (Level 5): bubbling green hazard dealing 15 damage/s while hero touches ground
+  for (const pp of level.poisonPits || []) {
+    if (hero.x > pp.x && hero.x < pp.x + pp.w && hero.y >= level.floorY - 10) {
+      damageHero(sim, 15, pp.x + pp.w / 2);
+    }
+  }
 
   // Pit fall -> lose 20 HP and respawn at active checkpoint
   if (hero.y > level.floorY + 120) {
@@ -999,7 +1056,7 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
         addText(sim, pk.x, pk.y - 16, '+1 BOMB', '#FB923C');
       } else if (pk.kind === 'diamond') {
         sim.events.push({ type: 'diamond_collect', diamondId: pk.id, hidden: Boolean(pk.hidden) });
-        addText(sim, pk.x, pk.y - 18, pk.hidden ? 'SECRET +1 💎' : '+1 💎', '#38BDF8');
+        addText(sim, pk.x, pk.y - 18, pk.hidden ? 'SECRET +1' : '+1', '#38BDF8');
       } else if (pk.kind === 'fuse') {
         sim.hasFuse = true;
         addText(sim, pk.x, pk.y - 16, 'GATE FUSE!', '#FDE047');
@@ -1146,6 +1203,17 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
     const sameY = Math.abs(hero.y - z.y) < 58;
     const heroHiddenSafely = Boolean(sim.hidingIn && sim.hideSeenTimer <= 0);
 
+    // Sleeping runners (Level 3): wake when hero gets within 180px!
+    if (z.sleeping) {
+      if (absDx < 180 && Math.abs(hero.y - z.y) < 95 && !heroHiddenSafely) {
+        z.sleeping = false;
+        z.chasing = true;
+        addText(sim, z.x, z.y - z.renderH - 8, '!', '#F87171');
+      } else {
+        continue;
+      }
+    }
+
     // Real Persistent Chase AI: once a zombie sees the hero, it keeps chasing until hidden, bombed, or fallen!
     if (heroHiddenSafely) {
       z.chasing = false;
@@ -1218,10 +1286,11 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
       }
     } else if (z.state === 'lunge') {
       z.stateTimer += dt;
-      z.x = clamp(z.x + z.facing * z.speed * 1.2 * dt, z.minX, z.maxX);
+      // FIX: Clamp lunge to full world bounds (NOT patrol minX/maxX — that caused zombies to teleport/vanish!)
+      z.x = clamp(z.x + z.facing * z.speed * 1.2 * dt, 24, level.width - 24);
       if (!z.didStrike && ZOMBIE_ATTACK_WINDUP_SEC + z.stateTimer >= ZOMBIE_ATTACK_STRIKE_AT_SEC) {
         z.didStrike = true;
-        if (Math.abs(hero.x - z.x) <= ZOMBIE_ATTACK_RANGE + 12 && Math.abs(hero.y - z.y) < 52) {
+        if (Math.abs(hero.x - z.x) <= ZOMBIE_ATTACK_RANGE + 18 && Math.abs(hero.y - z.y) < 58) {
           damageHero(sim, z.damage, z.x);
         }
       }

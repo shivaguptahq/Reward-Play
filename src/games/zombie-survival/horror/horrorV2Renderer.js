@@ -8,6 +8,17 @@ import { getHorrorImage } from './horrorAssets.js';
 import { drawHorrorHero, drawLayeredHorrorZombie } from './horrorAnimations.js';
 import { predictBombTrajectoryV2 } from './horrorV2Engine.js';
 import { V2_VIEW_H } from './horrorV2Levels.js';
+import { diamondIconImg } from '../../../config/assets.js';
+
+let _walletDiamondImg = null;
+function getWalletDiamondImage() {
+  if (typeof Image === 'undefined') return null;
+  if (!_walletDiamondImg) {
+    _walletDiamondImg = new Image();
+    _walletDiamondImg.src = diamondIconImg;
+  }
+  return _walletDiamondImg.complete && _walletDiamondImg.naturalWidth > 0 ? _walletDiamondImg : null;
+}
 
 function drawCoverBg(ctx, img, viewW, viewH, camX) {
   if (!img || !img.width || !img.height) {
@@ -373,6 +384,43 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
     }
   }
 
+  // Vertical lifts (Level 11)
+  for (const ml of sim.movingLifts || []) {
+    if (!visible(ml.x, ml.w)) continue;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ml.x + ml.w / 2, ml.baseY - ml.rangeY);
+    ctx.lineTo(ml.x + ml.w / 2, ml.baseY + ml.rangeY + 18);
+    ctx.stroke();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(ml.x, ml.y, ml.w, ml.h);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(ml.x + 2, ml.y, ml.w - 4, 3.5);
+  }
+  // Fire gaps (Level 8)
+  for (const fg of level.fireGaps || []) {
+    if (!visible(fg.x, fg.w)) continue;
+    for (let fx = fg.x + 8; fx < fg.x + fg.w - 4; fx += 18) {
+      const fh = 16 + Math.abs(Math.sin(tSec * 14 + fx)) * 18;
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.ellipse(fx, level.floorY - fh * 0.4, 7, fh * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.ellipse(fx, level.floorY - fh * 0.25, 3.5, fh * 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Rising toxic flood (Level 14)
+  if (sim.toxicFloodY !== null) {
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.42)';
+    ctx.fillRect(camX - 20, sim.toxicFloodY, viewWidth + 40, 200);
+    ctx.fillStyle = '#4ADE80';
+    ctx.fillRect(camX - 20, sim.toxicFloodY, viewWidth + 40, 4);
+  }
+
   // Moving platforms & lever-called moving rocks
   for (const mp of sim.movingPlatforms) {
     if (!visible(mp.x, mp.w)) continue;
@@ -565,33 +613,41 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
     ctx.fillText('CODE', sim.codeLock.x, sim.codeLock.y - 58);
   }
 
-  // Pickups (Medkit, Gate Fuse, Radio Parts, Bomb pickups, Diamonds)
+  // Poison pits (Level 5): bubbling glowing green hazard
+  for (const pp of level.poisonPits || []) {
+    if (!visible(pp.x, pp.w)) continue;
+    const pg = ctx.createLinearGradient(0, level.floorY - 12, 0, level.floorY + 34);
+    pg.addColorStop(0, '#4ADE80');
+    pg.addColorStop(0.5, '#15803D');
+    pg.addColorStop(1, '#052E16');
+    ctx.fillStyle = pg;
+    ctx.fillRect(pp.x, level.floorY - 6, pp.w, 46);
+    for (let bx = pp.x + 18; bx < pp.x + pp.w - 14; bx += 36) {
+      const by = level.floorY - 6 - ((tSec * 24 + bx) % 14);
+      ctx.fillStyle = 'rgba(187, 247, 208, 0.72)';
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Pickups (Medkit, Gate Fuse, Radio Parts, Bomb pickups, Wallet Diamonds)
   const bombSprite = getHorrorImage('bomb.png');
+  const walletDiamond = getWalletDiamondImage();
   for (const pk of sim.pickups) {
     if (pk.collected || !visible(pk.x - 20, 40)) continue;
     const py = pk.y + Math.sin(tSec * 4 + pk.x) * 3.5;
     if (pk.kind === 'diamond') {
-      const dg = ctx.createRadialGradient(pk.x, py, 2, pk.x, py, 22);
-      dg.addColorStop(0, pk.hidden ? 'rgba(250, 204, 21, 0.58)' : 'rgba(56, 189, 248, 0.62)');
+      const dg = ctx.createRadialGradient(pk.x, py, 2, pk.x, py, 20);
+      dg.addColorStop(0, pk.hidden ? 'rgba(250, 204, 21, 0.48)' : 'rgba(56, 189, 248, 0.48)');
       dg.addColorStop(1, 'rgba(56, 189, 248, 0)');
       ctx.fillStyle = dg;
       ctx.beginPath();
-      ctx.arc(pk.x, py, 22, 0, Math.PI * 2);
+      ctx.arc(pk.x, py, 20, 0, Math.PI * 2);
       ctx.fill();
-      ctx.save();
-      ctx.translate(pk.x, py);
-      ctx.fillStyle = pk.hidden ? '#FACC15' : '#38BDF8';
-      ctx.strokeStyle = '#E0F2FE';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(0, -10);
-      ctx.lineTo(9, -2);
-      ctx.lineTo(0, 10);
-      ctx.lineTo(-9, -2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+      if (walletDiamond) {
+        ctx.drawImage(walletDiamond, pk.x - 12, py - 12, 24, 24);
+      }
       continue;
     }
     if (pk.kind === 'bomb') {
@@ -672,17 +728,10 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
     ctx.fill();
   }
 
-  // Zombies + fence intro overlay
+  // Zombies (no warning circle — body wind-up animation only; small HP bar when damaged)
   for (const z of sim.zombies) {
     if (!visible(z.x - 50, 100)) continue;
     const renderState = z.state === 'lunge' ? 'attack' : z.state === 'recover' ? 'walk' : z.state;
-    if (z.state === 'windup' || z.state === 'lunge') {
-      ctx.strokeStyle = z.state === 'windup' ? '#FB923C' : '#EF4444';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(z.x, z.y - z.h * 0.48, z.w * 0.7, z.h * 0.54, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
     drawLayeredHorrorZombie(
       ctx,
       {
@@ -691,16 +740,33 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
         y: z.y,
         facing: z.facing,
         renderH: z.renderH,
-        tint: z.tint,
+        tint: null, // Original image colours only!
         animOffset: z.stridePhase * 0.16,
         state: renderState,
         riseOffset: z.riseOffset,
         hitFlashSec: z.hitFlashSec,
         deathProgress: z.deathProgress,
-        showEyeGlow: true,
+        showEyeGlow: false, // Original image colours only!
       },
       z.stridePhase * 0.16
     );
+    // Small HP bar above damaged zombies (e.g. Brute surviving 1 bomb at 75/175, or Boss)
+    if (z.state !== 'death' && z.maxHp > 0 && z.hp < z.maxHp) {
+      const bw = z.role === 'boss' ? 54 : 30;
+      const bh = z.role === 'boss' ? 5 : 4;
+      const bx = z.x - bw / 2;
+      const by = z.y - z.renderH - 8;
+      ctx.fillStyle = 'rgba(0,0,0,0.78)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = z.role === 'boss' ? '#DC2626' : '#EF4444';
+      ctx.fillRect(bx + 1, by + 1, Math.max(0, (bw - 2) * (z.hp / z.maxHp)), bh - 2);
+    }
+    if (z.sleeping) {
+      ctx.font = '900 10px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#93C5FD';
+      ctx.fillText('Zzz', z.x, z.y - z.renderH - 6 - Math.sin(tSec * 3) * 3);
+    }
     if (z.behindFence) {
       ctx.strokeStyle = '#94A3B8';
       ctx.lineWidth = 3;
@@ -802,8 +868,9 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
   }
   ctx.globalAlpha = 1;
 
-  // Blackout hall (Level 3 S4 only)
-  if (level.blackoutZone && hero.x >= level.blackoutZone.x1 - 120 && hero.x <= level.blackoutZone.x2 + 120) {
+  // Blackout hall (Level 3 S4) or periodic blackout flash (Level 13)
+  const flashDark = level.blackoutFlash && Math.sin(tSec * 1.4) > 0.35;
+  if (flashDark || (level.blackoutZone && hero.x >= level.blackoutZone.x1 - 120 && hero.x <= level.blackoutZone.x2 + 120)) {
     const bg = ctx.createRadialGradient(hero.x, hero.y - 28, 38, hero.x, hero.y - 28, 170);
     bg.addColorStop(0, 'rgba(0,0,0,0.02)');
     bg.addColorStop(1, 'rgba(3,5,10,0.88)');

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useNavigate } from 'react-router-dom';
 import { useTelegramBackButton } from '../../../hooks/useTelegramBackButton.js';
 import { startGameSession } from '../../../services/gamePlatformClient.js';
+import { useRewards } from '../../../context/RewardContext.jsx';
+import { apiRequest } from '../../../services/api.js';
 import {
   enterLandscapeFullscreen,
   isViewportLandscape,
@@ -32,6 +34,7 @@ import {
   submitCodeLockV2,
 } from './horrorV2Engine.js';
 import { renderV2Scene } from './horrorV2Renderer.js';
+import { DiamondIcon } from '../../../components/art/DiamondIcon.jsx';
 import './horrorGame.css';
 
 const JOY_RADIUS = 38;
@@ -43,6 +46,7 @@ function formatClock(sec) {
 
 export default function HorrorSurvivalGame() {
   const nav = useNavigate();
+  const { syncServerBalance } = useRewards();
 
   // 'rotate' | 'loading' | 'error' | 'story' | 'playing' | 'paused' | 'levels' | 'won'
   const [phase, setPhase] = useState('rotate');
@@ -97,6 +101,8 @@ export default function HorrorSurvivalGame() {
   const hudSyncRef = useRef(0);
   const joyPidRef = useRef(null);
   const joyCenterRef = useRef({ x: 0, y: 0 });
+  const sessionIdRef = useRef('');
+  const pendingClaimsRef = useRef([]);
   const inputRef = useRef({ moveX: 0, moveY: 0, jumpHeld: false, jumpPressed: false });
   const keysRef = useRef(new Set());
 
@@ -200,9 +206,8 @@ export default function HorrorSurvivalGame() {
     return () => clearTimeout(id);
   }, [phase, storyChars, activeMeta.name, activeMeta.story]);
 
-  const startLevel = useCallback((_num, overrideBombs) => {
-    // Only L1 v3 is active; Levels 2-15 remain locked until rebuilt in L1 v3 style.
-    const num = 1;
+  const startLevel = useCallback((num, overrideBombs) => {
+    const safeNum = Math.max(1, Math.min(15, Number(num) || 1));
     const curSave = loadZombieSave();
     const startBombs = Number.isFinite(overrideBombs)
       ? overrideBombs
@@ -211,22 +216,27 @@ export default function HorrorSurvivalGame() {
     const aspect = rect && rect.height > 0 ? rect.width / rect.height : 2;
     const viewW = Math.max(480, Math.round(V2_VIEW_H * aspect));
 
-    simRef.current = createV2Simulation(num, { startBombs, viewWidth: viewW });
-    setLevelNum(num);
+    simRef.current = createV2Simulation(safeNum, { startBombs, viewWidth: viewW });
+    setLevelNum(safeNum);
     setCodeDigits([0, 0, 0]);
     setJoyKnob({ x: 0, y: 0 });
     inputRef.current = { moveX: 0, moveY: 0, jumpHeld: false, jumpPressed: false };
     lastMsRef.current = performance.now();
 
-    startGameSession({ gameId: 'tiny_kingdom', level: num, mode: 'horror_v2' }).catch(() => {});
+    sessionIdRef.current = '';
+    startGameSession({ gameId: 'tiny_kingdom', level: safeNum, mode: 'horror_v2' })
+      .then((res) => {
+        if (res?.sessionId) sessionIdRef.current = res.sessionId;
+      })
+      .catch(() => {});
     setPhase('playing');
     horrorAudio.startMusic();
   }, []);
 
-  const openStory = useCallback((_num) => {
+  const openStory = useCallback((num) => {
     horrorAudio.unlock();
     horrorAudio.playClick();
-    setLevelNum(1);
+    setLevelNum(Math.max(1, Math.min(15, Number(num) || 1)));
     setStoryChars(0);
     setPhase('story');
   }, []);
@@ -292,6 +302,30 @@ export default function HorrorSurvivalGame() {
               setSave(dRes.save);
               setDiamondPop(true);
               setTimeout(() => setDiamondPop(false), 620);
+              const payload = {
+                sessionId: sessionIdRef.current,
+                levelNum: sim.levelNum,
+                diamondId: ev.diamondId,
+              };
+              const attemptClaim = (retriesLeft = 2) => {
+                if (!payload.sessionId) return;
+                apiRequest('/api/games/zombie/claim-diamond', {
+                  method: 'POST',
+                  body: payload,
+                })
+                  .then((res) => {
+                    if (res?.ok && res.balance !== undefined) {
+                      syncServerBalance(res.balance, { balanceUnits: res.balanceUnits, refreshHistory: true });
+                    }
+                  })
+                  .catch(() => {
+                    if (retriesLeft > 0) {
+                      pendingClaimsRef.current.push(payload);
+                      setTimeout(() => attemptClaim(retriesLeft - 1), 2500);
+                    }
+                  });
+              };
+              attemptClaim();
             }
             else if (ev.type === 'victory') {
               const noDeath = sim.deaths === 0;
@@ -520,10 +554,10 @@ export default function HorrorSurvivalGame() {
           onClick={() => { horrorAudio.unlock(); horrorAudio.playClick(); startLevel(levelNum); }}
         >
           <div className="hg-story-card">
-            <div className="hg-story-badge">LEVEL {activeMeta.level} · L1 v3</div>
+            <div className="hg-story-badge">LEVEL {activeMeta.level} · L{activeMeta.level} v3</div>
             <h2 className="hg-story-title">{activeMeta.name}</h2>
             <p className="hg-story-text">{fullStory.slice(0, storyChars)}</p>
-            <div className="hg-story-hint">Tap anywhere to start L1 v3</div>
+            <div className="hg-story-hint">Tap anywhere to start</div>
           </div>
         </div>
       )}
@@ -539,7 +573,7 @@ export default function HorrorSurvivalGame() {
                 <div className="hg-hp-fill" style={{ width: `${hpPct}%` }} />
                 <span className="hg-hp-txt">{hud.hp}</span>
               </div>
-              <div className="hg-chip">{levelNum === 1 ? 'L1 v3' : `L${levelNum} · S${hud.section}/7`}</div>
+              <div className="hg-chip">L{levelNum} v3</div>
               {hud.hasFuse && <div className="hg-chip hg-chip--obj">FUSE</div>}
               {levelNum === 2 && <div className="hg-chip hg-chip--obj">Parts {hud.radioParts}/3</div>}
             </div>
@@ -551,7 +585,7 @@ export default function HorrorSurvivalGame() {
 
             <div className="hg-hud-right">
               <div className={`hg-chip hg-chip--dia ${diamondPop ? 'hg-dia-pop' : ''}`}>
-                💎 Diamonds {levelDiamondsCount}/4
+                <DiamondIcon size={15} /> Diamonds {levelDiamondsCount}/4
               </div>
               <div className="hg-chip hg-chip--bomb">
                 {bombIconUrl && <img src={bombIconUrl} alt="" className="hg-chip-ico" />} {hud.bombs}
@@ -701,7 +735,7 @@ export default function HorrorSurvivalGame() {
                 </div>
                 <div className="hg-levels-grid">
                   {V2_LEVEL_LIST.map((lv) => {
-                    const playable = lv.built;
+                    const playable = lv.built && lv.level <= Math.max(1, save.unlockedLevel || 1);
                     return (
                       <button
                         key={lv.level}
@@ -715,7 +749,7 @@ export default function HorrorSurvivalGame() {
                       >
                         <span className="hg-lv-num">{lv.level}</span>
                         <span className="hg-lv-name">{lv.name}</span>
-                        <span className="hg-lv-meta">{lv.built ? `💎 ${lv.diamonds}` : 'Soon'}</span>
+                        <span className="hg-lv-meta">{lv.built ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><DiamondIcon size={11} /> {lv.diamonds}</span> : 'Soon'}</span>
                       </button>
                     );
                   })}
@@ -742,9 +776,10 @@ export default function HorrorSurvivalGame() {
                   <div>Time: <b>{formatClock(outcome.timeSec)}</b></div>
                   <div>Best: <b>{formatClock(outcome.bestTimeSec)}</b></div>
                   <div>Bombs: <b>+{outcome.bombReward}</b></div>
-                  <div>Diamonds: <b>+{outcome.diamondReward} 💎</b></div>
+                  <div>Diamonds: <b style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>{levelDiamondsCount}/4 <DiamondIcon size={13} /></b></div>
                 </div>
-                <button type="button" className="hg-btn hg-btn--ghost" onClick={() => startLevel(1)}>Quick Retry (L1 v3)</button>
+                {levelNum < 15 && <button type="button" className="hg-btn hg-btn--primary" onClick={() => openStory(levelNum + 1)}>Next Level (L{levelNum + 1})</button>}
+                <button type="button" className="hg-btn hg-btn--ghost" onClick={() => startLevel(levelNum)}>Quick Retry</button>
                 <button type="button" className="hg-btn hg-btn--ghost" onClick={() => setPhase('levels')}>Levels</button>
               </div>
             </div>
