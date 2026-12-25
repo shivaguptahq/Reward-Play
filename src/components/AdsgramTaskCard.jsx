@@ -6,14 +6,18 @@ import {
   apiAdsgramTaskStatus,
 } from '../services/api.js';
 import { useRewards } from '../context/RewardContext.jsx';
+import { DiamondArt } from './art/GameArt.jsx';
+import './ui/ui.css';
 
 const DEMO_COOLDOWN_KEY = 'rp_demo_adsgram_task_cd_v1';
 const COOLDOWN_MS = 30 * 60 * 1000;
+const TASK_REWARD = 20;
 
 export default function AdsgramTaskCard() {
   const { authStatus, isBrowserDemo, syncServerBalance } = useRewards();
   const [cooldownEndsAt, setCooldownEndsAt] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [adUnavailable, setAdUnavailable] = useState(false);
   const [taskKey, setTaskKey] = useState(1);
 
   const taskElRef = useRef(null);
@@ -49,7 +53,7 @@ export default function AdsgramTaskCard() {
         setCooldownEndsAt(0);
       }
     } catch {
-      // Leave state unchanged on temporary network errors
+      // Keep current state on temporary network error
     }
   }, [authStatus, isBrowserDemo]);
 
@@ -59,7 +63,7 @@ export default function AdsgramTaskCard() {
 
   useEffect(() => {
     const el = taskElRef.current;
-    if (!el || onCooldown) return undefined;
+    if (!el || onCooldown || adUnavailable) return undefined;
 
     const handleStartIfNeeded = async () => {
       if (isBrowserDemo || authStatus !== 'authenticated') return;
@@ -130,32 +134,70 @@ export default function AdsgramTaskCard() {
       }
     };
 
+    const onBannerNotFound = () => {
+      setAdUnavailable(true);
+    };
     const onTooLongSession = () => {
       nonceRef.current = '';
+    };
+    const onError = () => {
+      setAdUnavailable(true);
     };
 
     el.addEventListener('pointerdown', handleStartIfNeeded);
     el.addEventListener('reward', onReward);
+    el.addEventListener('onBannerNotFound', onBannerNotFound);
     el.addEventListener('onTooLongSession', onTooLongSession);
+    el.addEventListener('onError', onError);
 
     return () => {
       el.removeEventListener('pointerdown', handleStartIfNeeded);
       el.removeEventListener('reward', onReward);
+      el.removeEventListener('onBannerNotFound', onBannerNotFound);
       el.removeEventListener('onTooLongSession', onTooLongSession);
+      el.removeEventListener('onError', onError);
     };
-  }, [authStatus, isBrowserDemo, onCooldown, syncServerBalance, taskKey]);
+  }, [adUnavailable, authStatus, isBrowserDemo, onCooldown, syncServerBalance, taskKey]);
 
-  if (onCooldown) {
-    return <div style={{ width: '100%' }} aria-hidden="true" />;
+  // Hide card completely when on cooldown or no ad is available
+  if (onCooldown || adUnavailable) {
+    return null;
   }
 
   return (
-    <div style={{ width: '100%' }}>
+    <div
+      className="rp-task-row rp-adsgram-task-card"
+      style={{
+        ['--adsgram-task-font-size']: '15px',
+        ['--adsgram-task-icon-size']: '46px',
+        ['--adsgram-task-icon-title-gap']: '12px',
+        ['--adsgram-task-icon-border-radius']: '14px',
+        ['--adsgram-task-button-width']: '78px',
+      }}
+    >
       <adsgram-task
         key={taskKey}
         ref={taskElRef}
         data-block-id={ADSGRAM_TASK_BLOCK_ID}
-      />
+        style={{ width: '100%', display: 'block' }}
+      >
+        <div
+          slot="button"
+          className="rp-task-action rp-task-action--go"
+          style={{ cursor: 'pointer' }}
+        >
+          <DiamondArt size={15} />
+          <span className="tabular">{TASK_REWARD}</span>
+        </div>
+        <div slot="claim" className="rp-task-action rp-task-action--claim">
+          <DiamondArt size={15} />
+          <span className="tabular">{TASK_REWARD}</span>
+        </div>
+        <div slot="done" className="rp-task-action rp-task-action--claimed">
+          <DiamondArt size={15} />
+          <span className="tabular">{TASK_REWARD}</span>
+        </div>
+      </adsgram-task>
     </div>
   );
 }

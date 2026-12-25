@@ -96,6 +96,22 @@ export default function CarClashGame() {
   phaseRef.current = phase;
   settingsRef.current = settings;
 
+  const resetControls = useCallback(() => {
+    joyPidRef.current = null;
+    driftPidRef.current = null;
+    keysRef.current.clear();
+    inputRef.current = { targetAngle: null, steer: 0, throttle: false };
+    setJoyUi({ active: false, bx: 0, by: 0, kx: 0, ky: 0 });
+    setHud((h) => ({ ...h, throttleActive: false }));
+  }, []);
+
+  // Always reset all touch & input state whenever leaving 'playing'
+  useEffect(() => {
+    if (phase !== 'playing') {
+      resetControls();
+    }
+  }, [phase, resetControls]);
+
   const updateSettings = useCallback((patch) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -136,26 +152,30 @@ export default function CarClashGame() {
     });
 
     const onVis = () => {
+      resetControls();
       if (document.hidden) {
         audio.pauseAll();
         if (phaseRef.current === 'playing') {
-          inputRef.current.throttle = false;
-          inputRef.current.targetAngle = null;
           setPhase('paused');
         }
       } else {
         audio.resumeAll();
       }
     };
+    const onGlobalReset = () => resetControls();
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', onGlobalReset);
+    window.addEventListener('pointercancel', onGlobalReset);
 
     return () => {
       active = false;
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', onGlobalReset);
+      window.removeEventListener('pointercancel', onGlobalReset);
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
       audio.dispose();
     };
-  }, []);
+  }, [resetControls]);
 
   const drawMinimap = useCallback((st) => {
     const mc = minimapRef.current;
@@ -356,7 +376,7 @@ export default function CarClashGame() {
     stateRef.current = nextState;
 
     accumRef.current = 0;
-    inputRef.current = { targetAngle: null, steer: 0, throttle: false };
+    resetControls();
     setHud({
       tenths: 0,
       alive: CAR_CLASH_CONFIG.botTargetCount + 1,
@@ -381,10 +401,11 @@ export default function CarClashGame() {
   }, [isBrowserDemo, templates]);
 
   const handleExit = useCallback(() => {
+    resetControls();
     audioRef.current?.playClick();
     audioRef.current?.pauseAll();
     nav('/games', { replace: true });
-  }, [nav]);
+  }, [nav, resetControls]);
 
   useTelegramBackButton(() => {
     if (phase === 'playing') setPhase('paused');
@@ -521,6 +542,7 @@ export default function CarClashGame() {
             onPointerMove={onSteerMove}
             onPointerUp={onSteerUp}
             onPointerCancel={onSteerUp}
+            onLostPointerCapture={onSteerUp}
           />
 
           {joyUi.active && (
@@ -547,6 +569,7 @@ export default function CarClashGame() {
             onPointerDown={onDriveDown}
             onPointerUp={onDriveUp}
             onPointerCancel={onDriveUp}
+            onLostPointerCapture={onDriveUp}
           >
             <svg className="cc-boost-ring" viewBox="0 0 96 96" aria-hidden="true">
               <circle

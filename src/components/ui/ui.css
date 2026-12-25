@@ -374,8 +374,14 @@
 }
 
 .rp-task-action--go {
-  background: var(--rp-green-deep);
-  color: #FFFFFF;
+  background: var(--rp-lime);
+  color: var(--rp-green-deep);
+  box-shadow: 0 4px 12px rgba(15, 77, 46, 0.14);
+}
+
+.rp-adsgram-task-card adsgram-task {
+  width: 100%;
+  display: block;
 }
 
 .rp-task-action--claim {

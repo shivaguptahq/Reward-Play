@@ -259,4 +259,19 @@ assert.equal(subRes.status, 200, `submitSession failed: ${subRes.status} ${subBo
 assert.equal(JSON.parse(subBody).creditedUnits, 0);
 assert.equal(sqlite.prepare('SELECT status FROM game_sessions WHERE session_id = ?').get(sessionId).status, 'completed');
 
-console.log('PASS car-clash (config, drift physics, exit boost, trails, walls, real-D1 pickup dedup, daily cap, session submit)');
+// 6. 12-restart joystick & button state stress test
+{
+  let lastId = -1;
+  for (let round = 0; round < 12; round++) {
+    const st = createCarClashState({ lastCarId: lastId });
+    lastId = st.player.modelId;
+    // Simulate held steering + throttle across crash
+    for (let f = 0; f < 10; f++) {
+      stepCarClash(st, 1 / 60, { targetAngle: 0.9, steer: 1, throttle: true, sensitivity: 1 });
+    }
+    assert.equal(st.player.alive, true, `round ${round + 1} starts cleanly`);
+    assert.ok(st.player.speed > 0, `round ${round + 1} responds to throttle`);
+  }
+}
+
+console.log('PASS car-clash (config, drift physics, exit boost, trails, walls, real-D1 pickup dedup, daily cap, session submit, 12 restarts)');

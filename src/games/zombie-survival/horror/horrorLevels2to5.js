@@ -17,6 +17,7 @@ export function buildLevels2to5(levelNum, F) {
         { id: 'l2_g2', x: 2620, y: F, w: 520, h: 68, kind: 'ground' },
         { id: 'l2_t1', x: 2760, y: T1, w: 200, h: 18, kind: 'ledge' },
         { id: 'l2_t2_h', x: 2880, y: T2, w: 170, h: 18, kind: 'ledge' },
+        { id: 'l2_step_mid', x: 3240, y: F - 26, w: 110, h: 20, kind: 'ledge' },
         { id: 'l2_g3', x: 3440, y: F, w: 480, h: 68, kind: 'ground' },
         { id: 'l2_g4', x: 4680, y: F, w: 520, h: 68, kind: 'ground' },
         { id: 'l2_cr1', x: 5290, y: F - 22, w: 120, h: 20, kind: 'crumble' },
@@ -56,7 +57,7 @@ export function buildLevels2to5(levelNum, F) {
         { id: 'l2_z6', role: 'runner', x: 5900, minX: 5740, maxX: 6040, facing: -1 },
         { id: 'l2_z7', role: 'walker', x: 6620, minX: 6460, maxX: 6820, facing: -1 },
       ],
-      scares: [], hints: {}, codeLock: null, memoryPuzzle: null, chase: null,
+      scares: [], hints: { 1: 'Ride the drifting rocks to cross pits!' }, codeLock: null, memoryPuzzle: null, chase: null,
     };
   }
 
@@ -107,7 +108,7 @@ export function buildLevels2to5(levelNum, F) {
         { id: 'l3_s8', role: 'jumper', x: 6260, minX: 5860, maxX: 6880, facing: -1 },
         { id: 'l3_s9', role: 'walker', x: 6520, minX: 5860, maxX: 6880, facing: -1 },
       ],
-      scares: [], hints: {}, codeLock: null, memoryPuzzle: null, chase: null,
+      scares: [], hints: { 1: 'Ride the drifting rocks to cross pits!' }, codeLock: null, memoryPuzzle: null, chase: null,
     };
   }
 
@@ -164,7 +165,7 @@ export function buildLevels2to5(levelNum, F) {
         { id: 'l4_z5', role: 'runner', x: 5160, minX: 4900, maxX: 5400, facing: -1 },
         { id: 'l4_z6', role: 'brute', x: 6580, minX: 6200, maxX: 6960, facing: -1 },
       ],
-      scares: [], hints: {}, codeLock: null, memoryPuzzle: null, chase: null,
+      scares: [], hints: { 1: 'Ride the drifting rocks to cross pits!' }, codeLock: null, memoryPuzzle: null, chase: null,
     };
   }
 

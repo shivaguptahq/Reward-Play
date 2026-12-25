@@ -86,7 +86,7 @@ export function buildLevels6to15(levelNum, F) {
     ambushes: [],
     zombies: [],
     scares: [],
-    hints: {},
+    hints: { 1: stories[levelNum] },
     codeLock: null,
     memoryPuzzle: null,
     chase: null,
