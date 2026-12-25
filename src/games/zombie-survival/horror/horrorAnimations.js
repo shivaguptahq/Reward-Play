@@ -113,6 +113,18 @@ export function drawHorrorHero(ctx, hero, tSec) {
   }
 }
 
+// Reusable offscreen scratch canvas so zombie tint & hit flash ONLY affect zombie pixels (zero square box!)
+let _zombieTintCanvas = null;
+function getZombieTintCanvas(w, h) {
+  if (typeof document === 'undefined') return null;
+  if (!_zombieTintCanvas) _zombieTintCanvas = document.createElement('canvas');
+  const tw = Math.max(1, Math.ceil(w));
+  const th = Math.max(1, Math.ceil(h));
+  if (_zombieTintCanvas.width < tw) _zombieTintCanvas.width = tw;
+  if (_zombieTintCanvas.height < th) _zombieTintCanvas.height = th;
+  return _zombieTintCanvas;
+}
+
 export function drawLayeredHorrorZombie(ctx, z, tSec) {
   const cfg = HORROR_ZOMBIE_TYPES[z.type] || HORROR_ZOMBIE_TYPES.lvl1;
   const baseKey = `zombies/zombie_${z.type}`;
@@ -150,6 +162,36 @@ export function drawLayeredHorrorZombie(ctx, z, tSec) {
     alpha = Math.max(0, 1 - p * 1.15);
   }
 
+  const paintLayers = (targetCtx) => {
+    targetCtx.save();
+    targetCtx.translate(legShiftX, legBobY);
+    targetCtx.drawImage(legsImg, -drawW / 2, -drawH, drawW, drawH);
+    targetCtx.restore();
+
+    targetCtx.save();
+    targetCtx.translate(0, -drawH * 0.3);
+    targetCtx.rotate(bodyLean);
+    targetCtx.drawImage(bodyImg, -drawW / 2, -drawH * 0.7, drawW, drawH);
+
+    if (z.showEyeGlow !== false && z.state !== 'death') {
+      targetCtx.fillStyle = cfg.eyeGlow;
+      targetCtx.globalAlpha = 0.68;
+      targetCtx.beginPath();
+      targetCtx.arc(-drawW * 0.12, -drawH * 0.34, 2.2, 0, Math.PI * 2);
+      targetCtx.arc(drawW * 0.1, -drawH * 0.34, 2.2, 0, Math.PI * 2);
+      targetCtx.fill();
+    }
+    targetCtx.restore();
+
+    if (armImg) {
+      targetCtx.save();
+      targetCtx.translate(0, -drawH * 0.42);
+      targetCtx.rotate(armSwing);
+      targetCtx.drawImage(armImg, -drawW / 2, -drawH * 0.58, drawW, drawH);
+      targetCtx.restore();
+    }
+  };
+
   ctx.save();
   if (z.state === 'rise') {
     ctx.beginPath();
@@ -162,50 +204,27 @@ export function drawLayeredHorrorZombie(ctx, z, tSec) {
   if (collapseRot) ctx.rotate(-flipDir * collapseRot);
   ctx.scale(flipDir, 1);
 
-  // Layer 1: Legs (ground-aligned stepping)
-  ctx.save();
-  ctx.translate(legShiftX, legBobY);
-  ctx.drawImage(legsImg, -drawW / 2, -drawH, drawW, drawH);
-  ctx.restore();
+  const needsOverlay = z.hitFlashSec > 0 || Boolean(z.tint);
+  const pad = 28;
+  const offW = Math.ceil(drawW + pad * 2);
+  const offH = Math.ceil(drawH + pad * 2);
+  const off = needsOverlay ? getZombieTintCanvas(offW, offH) : null;
 
-  // Layer 2: Upper body & head (shamble/windup/lunge lean)
-  ctx.save();
-  ctx.translate(0, -drawH * 0.3);
-  ctx.rotate(bodyLean);
-  ctx.drawImage(bodyImg, -drawW / 2, -drawH * 0.7, drawW, drawH);
-
-  // Faint horror eye glow so enemies stay visible in dark/blackout levels
-  if (z.showEyeGlow !== false && z.state !== 'death') {
-    ctx.fillStyle = cfg.eyeGlow;
-    ctx.globalAlpha = alpha * 0.65;
-    ctx.beginPath();
-    ctx.arc(-drawW * 0.12, -drawH * 0.34, 2.2, 0, Math.PI * 2);
-    ctx.arc(drawW * 0.1, -drawH * 0.34, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-
-  // Layer 3: Front swinging arm overlay
-  if (armImg) {
-    ctx.save();
-    ctx.translate(0, -drawH * 0.42);
-    ctx.rotate(armSwing);
-    ctx.drawImage(armImg, -drawW / 2, -drawH * 0.58, drawW, drawH);
-    ctx.restore();
-  }
-
-  // Hit flash silhouette or subtle type tint overlay (keeps exact supplied zombie art)
-  if (z.hitFlashSec > 0) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(0, -drawH * 0.48, drawW * 0.38, drawH * 0.46, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (z.tint) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = z.tint;
-    ctx.fillRect(-drawW * 0.6, -drawH * 1.1, drawW * 1.2, drawH * 1.2);
-    ctx.restore();
+  if (off) {
+    const octx = off.getContext('2d');
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, offW, offH);
+    octx.save();
+    octx.translate(offW / 2, offH - pad);
+    paintLayers(octx);
+    // Composite tint / hit flash strictly onto zombie alpha pixels ONLY!
+    octx.globalCompositeOperation = 'source-atop';
+    octx.fillStyle = z.hitFlashSec > 0 ? 'rgba(255, 255, 255, 0.58)' : z.tint;
+    octx.fillRect(-offW, -offH, offW * 2, offH * 2);
+    octx.restore();
+    ctx.drawImage(off, 0, 0, offW, offH, -offW / 2, -(offH - pad), offW, offH);
+  } else {
+    paintLayers(ctx);
   }
 
   ctx.restore();

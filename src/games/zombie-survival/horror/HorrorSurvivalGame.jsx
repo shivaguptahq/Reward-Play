@@ -9,6 +9,7 @@ import {
   restorePortraitAndViewport,
 } from '../telegramDisplay.js';
 import {
+  creditLevelDiamond,
   loadZombieSave,
   recordZombieLevelComplete,
   updateZombieAudioSettings,
@@ -85,11 +86,10 @@ export default function HorrorSurvivalGame() {
 
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const [jumpActive, setJumpActive] = useState(false);
-  const [cancelHover, setCancelHover] = useState(false);
+  const [diamondPop, setDiamondPop] = useState(false);
 
   const rootRef = useRef(null);
   const canvasRef = useRef(null);
-  const cancelBtnRef = useRef(null);
   const simRef = useRef(null);
   const phaseRef = useRef(phase);
   const rafRef = useRef(0);
@@ -97,13 +97,10 @@ export default function HorrorSurvivalGame() {
   const hudSyncRef = useRef(0);
   const joyPidRef = useRef(null);
   const joyCenterRef = useRef({ x: 0, y: 0 });
-  const bombPidRef = useRef(null);
-  const cancelHoverRef = useRef(false);
   const inputRef = useRef({ moveX: 0, moveY: 0, jumpHeld: false, jumpPressed: false });
   const keysRef = useRef(new Set());
 
   phaseRef.current = phase;
-  cancelHoverRef.current = cancelHover;
 
   const activeMeta = V2_LEVEL_LIST[Math.max(0, Math.min(V2_LEVEL_LIST.length - 1, levelNum - 1))];
 
@@ -289,6 +286,13 @@ export default function HorrorSurvivalGame() {
             }
             else if (ev.type === 'bomb_explode') horrorAudio.playExplosion();
             else if (ev.type === 'powerup') horrorAudio.playPowerup();
+            else if (ev.type === 'diamond_collect') {
+              horrorAudio.playPowerup();
+              const dRes = creditLevelDiamond(sim.levelNum, ev.diamondId);
+              setSave(dRes.save);
+              setDiamondPop(true);
+              setTimeout(() => setDiamondPop(false), 620);
+            }
             else if (ev.type === 'victory') {
               const noDeath = sim.deaths === 0;
               const secretFound = Boolean(sim.secretFound);
@@ -385,7 +389,10 @@ export default function HorrorSurvivalGame() {
       horrorAudio.unlock();
       const sim = simRef.current;
       if (e.code === 'KeyB' && !e.repeat) {
-        if (sim) beginBombAimV2(sim);
+        if (sim) {
+          if (sim.aimMode) releaseBombThrowV2(sim);
+          else beginBombAimV2(sim);
+        }
         return;
       }
       if ((e.code === 'KeyE' || e.code === 'KeyH') && !e.repeat) {
@@ -408,9 +415,6 @@ export default function HorrorSurvivalGame() {
       syncKeys();
     };
     const onUp = (e) => {
-      if (e.code === 'KeyB' && simRef.current?.aimMode) {
-        releaseBombThrowV2(simRef.current);
-      }
       keysRef.current.delete(e.code);
       syncKeys();
     };
@@ -452,44 +456,28 @@ export default function HorrorSurvivalGame() {
     setJoyKnob({ x: 0, y: 0 });
   };
 
-  // Press-and-HOLD BOMB to aim, drag joystick for angle/power, RELEASE to throw, slide onto X to cancel
-  const onBombDown = (e) => {
+  // TAP-to-aim / TAP-to-throw BOMB control (replaces hold-to-release)
+  const onBombTap = (e) => {
     e.stopPropagation();
     horrorAudio.unlock();
     const sim = simRef.current;
-    if (!sim || sim.bombs <= 0 || sim.activeBomb) return;
-    bombPidRef.current = e.pointerId;
-    setCancelHover(false);
-    beginBombAimV2(sim);
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-  };
-  const onBombMove = (e) => {
-    if (bombPidRef.current !== e.pointerId) return;
-    const xr = cancelBtnRef.current?.getBoundingClientRect();
-    if (!xr) return;
-    const overX =
-      e.clientX >= xr.left - 14 &&
-      e.clientX <= xr.right + 14 &&
-      e.clientY >= xr.top - 14 &&
-      e.clientY <= xr.bottom + 14;
-    setCancelHover(overX);
-  };
-  const onBombUp = (e) => {
-    if (bombPidRef.current !== e.pointerId) return;
-    bombPidRef.current = null;
-    const sim = simRef.current;
-    if (sim) {
-      if (cancelHoverRef.current) cancelBombAimV2(sim);
-      else releaseBombThrowV2(sim);
+    if (!sim || sim.activeBomb) return;
+    if (sim.aimMode) {
+      releaseBombThrowV2(sim);
+    } else if (sim.bombs > 0) {
+      beginBombAimV2(sim);
     }
-    setCancelHover(false);
   };
-  const onBombCancel = (e) => {
-    if (bombPidRef.current !== e.pointerId) return;
-    bombPidRef.current = null;
+  const onBombCancelTap = (e) => {
+    e.stopPropagation();
+    horrorAudio.unlock();
     if (simRef.current) cancelBombAimV2(simRef.current);
-    setCancelHover(false);
   };
+
+  const levelDiamondsCount = Math.min(
+    4,
+    (save.collectedDiamondsByLevel?.[String(levelNum)] || []).length
+  );
 
   const bombIconUrl = getHorrorImageUrl('bomb.png');
   const fullStory = `${activeMeta.name} — ${activeMeta.story}`;
@@ -562,7 +550,9 @@ export default function HorrorSurvivalGame() {
             </div>
 
             <div className="hg-hud-right">
-              <div className="hg-chip hg-chip--dia">💎 {save.totalDiamonds}</div>
+              <div className={`hg-chip hg-chip--dia ${diamondPop ? 'hg-dia-pop' : ''}`}>
+                💎 Diamonds {levelDiamondsCount}/4
+              </div>
               <div className="hg-chip hg-chip--bomb">
                 {bombIconUrl && <img src={bombIconUrl} alt="" className="hg-chip-ico" />} {hud.bombs}
               </div>
@@ -604,26 +594,23 @@ export default function HorrorSurvivalGame() {
 
               <div className="hg-actions">
                 {hud.aimMode && (
-                  <div
-                    ref={cancelBtnRef}
-                    className={`hg-cancel-btn ${cancelHover ? 'active' : ''}`}
-                    aria-label="Slide here to cancel"
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', transform: cancelHover ? 'scale(1.22)' : 'scale(1)' }}
+                  <button
+                    type="button"
+                    className="hg-cancel-btn"
+                    aria-label="Cancel bomb aim"
+                    onPointerDown={onBombCancelTap}
                   >
                     ✕
-                  </div>
+                  </button>
                 )}
 
-                {/* Press & HOLD BOMB button directly above JUMP */}
+                {/* TAP once to aim, TAP again to throw */}
                 <button
                   type="button"
                   className={`hg-bomb-btn ${hud.aimMode ? 'hg-bomb-btn--aim' : ''} ${hud.bombs <= 0 ? 'hg-bomb-btn--empty' : ''}`}
-                  aria-label="Hold to aim bomb, release to throw"
+                  aria-label={hud.aimMode ? 'Throw bomb' : 'Aim bomb'}
                   disabled={hud.bombs <= 0 && !hud.aimMode}
-                  onPointerDown={onBombDown}
-                  onPointerMove={onBombMove}
-                  onPointerUp={onBombUp}
-                  onPointerCancel={onBombCancel}
+                  onPointerDown={onBombTap}
                 >
                   {bombIconUrl && <img src={bombIconUrl} alt="" className="hg-bomb-ico" />}
                   <span className="hg-bomb-badge">{hud.bombs}</span>

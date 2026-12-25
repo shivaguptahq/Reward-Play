@@ -15,6 +15,7 @@ const DEFAULT_SAVE = {
   bestLanternsByLevel: {},
   bestScoreByLevel: {},
   diamondsByLevel: {},
+  collectedDiamondsByLevel: {},
   totalDiamonds: 0,
   bombs: 2,
   soundEffects: true,
@@ -50,6 +51,10 @@ function sanitizeSave(parsed) {
     parsed.diamondsByLevel && typeof parsed.diamondsByLevel === 'object'
       ? { ...parsed.diamondsByLevel }
       : {};
+  const collectedDiamondsByLevel =
+    parsed.collectedDiamondsByLevel && typeof parsed.collectedDiamondsByLevel === 'object'
+      ? { ...parsed.collectedDiamondsByLevel }
+      : {};
   const bombs = Number.isFinite(parsed.bombs) ? Math.max(0, Math.floor(parsed.bombs)) : 2;
   const totalDiamonds = Number.isFinite(parsed.totalDiamonds)
     ? Math.max(0, Math.floor(parsed.totalDiamonds))
@@ -65,6 +70,7 @@ function sanitizeSave(parsed) {
     bestLanternsByLevel,
     bestScoreByLevel,
     diamondsByLevel,
+    collectedDiamondsByLevel,
     totalDiamonds,
     bombs,
     soundEffects: parsed.soundEffects !== false,
@@ -163,6 +169,27 @@ export function recordZombieLevelComplete(level, stars, timeLeftSec, lanterns = 
 export function updateZombieAudioSettings(patch) {
   const cur = loadZombieSave();
   return writeZombieSave({ ...cur, ...patch });
+}
+
+export function creditLevelDiamond(level, diamondId) {
+  const cur = loadZombieSave();
+  const lvlKey = String(level);
+  const prevList = Array.isArray(cur.collectedDiamondsByLevel?.[lvlKey])
+    ? cur.collectedDiamondsByLevel[lvlKey]
+    : [];
+  if (prevList.includes(diamondId) || prevList.length >= 4) {
+    return { save: cur, added: false, levelCount: prevList.length };
+  }
+  const nextList = [...prevList, diamondId];
+  const next = {
+    ...cur,
+    collectedDiamondsByLevel: {
+      ...(cur.collectedDiamondsByLevel || {}),
+      [lvlKey]: nextList,
+    },
+    totalDiamonds: cur.totalDiamonds + 1,
+  };
+  return { save: writeZombieSave(next), added: true, levelCount: nextList.length };
 }
 
 export function markZombieTutorialSeen() {

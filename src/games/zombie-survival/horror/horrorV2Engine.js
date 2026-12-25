@@ -997,6 +997,9 @@ export function stepV2Simulation(sim, rawDt, input = {}) {
       } else if (pk.kind === 'bomb') {
         sim.bombs += 1;
         addText(sim, pk.x, pk.y - 16, '+1 BOMB', '#FB923C');
+      } else if (pk.kind === 'diamond') {
+        sim.events.push({ type: 'diamond_collect', diamondId: pk.id, hidden: Boolean(pk.hidden) });
+        addText(sim, pk.x, pk.y - 18, pk.hidden ? 'SECRET +1 💎' : '+1 💎', '#38BDF8');
       } else if (pk.kind === 'fuse') {
         sim.hasFuse = true;
         addText(sim, pk.x, pk.y - 16, 'GATE FUSE!', '#FDE047');

@@ -565,11 +565,35 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
     ctx.fillText('CODE', sim.codeLock.x, sim.codeLock.y - 58);
   }
 
-  // Pickups (Medkit, Gate Fuse, Radio Parts, Bomb pickups)
+  // Pickups (Medkit, Gate Fuse, Radio Parts, Bomb pickups, Diamonds)
   const bombSprite = getHorrorImage('bomb.png');
   for (const pk of sim.pickups) {
     if (pk.collected || !visible(pk.x - 20, 40)) continue;
     const py = pk.y + Math.sin(tSec * 4 + pk.x) * 3.5;
+    if (pk.kind === 'diamond') {
+      const dg = ctx.createRadialGradient(pk.x, py, 2, pk.x, py, 22);
+      dg.addColorStop(0, pk.hidden ? 'rgba(250, 204, 21, 0.58)' : 'rgba(56, 189, 248, 0.62)');
+      dg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.arc(pk.x, py, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(pk.x, py);
+      ctx.fillStyle = pk.hidden ? '#FACC15' : '#38BDF8';
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(9, -2);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-9, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
     if (pk.kind === 'bomb') {
       const bg = ctx.createRadialGradient(pk.x, py, 2, pk.x, py, 20);
       bg.addColorStop(0, 'rgba(251, 146, 60, 0.55)');
@@ -746,6 +770,13 @@ export function renderV2Scene(ctx, sim, viewWidth, nowMs) {
     ctx.beginPath();
     ctx.arc(0, 0, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, b.fuseLeft / b.maxFuse));
     ctx.stroke();
+    // Visible countdown timer directly on the bomb
+    ctx.font = '900 10px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#070B1E';
+    ctx.fillText(Math.max(0, b.fuseLeft).toFixed(1), 1, -19);
+    ctx.fillStyle = b.fuseLeft < 0.6 ? '#F87171' : '#FEF08A';
+    ctx.fillText(Math.max(0, b.fuseLeft).toFixed(1), 0, -20);
     ctx.restore();
   }
 

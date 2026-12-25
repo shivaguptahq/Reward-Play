@@ -101,8 +101,13 @@ export function buildLevel1V3(F) {
     levers: [],
     puzzles: [],
     pickups: [
-      // 1 bomb pickup on High (Tier 2) route!
+      // 1 bomb pickup on High (Tier 2) route
       { id: 'v3_bomb_t2', kind: 'bomb', x: 2530, y: T2 - 22, collected: false },
+      // Max 4 diamonds per level: 3 on risky spots along the route + 1 hidden! (Each credited only once)
+      { id: 'v3_dia_1', kind: 'diamond', x: 2210, y: T2 - 28, collected: false },
+      { id: 'v3_dia_2', kind: 'diamond', x: 3540, y: F - 104, collected: false },
+      { id: 'v3_dia_3', kind: 'diamond', x: 5415, y: F - 120, collected: false },
+      { id: 'v3_dia_hidden', kind: 'diamond', x: 2860, y: T2 - 84, collected: false, hidden: true },
     ],
     clues: [
       // Visual arrow only (no reading needed)
