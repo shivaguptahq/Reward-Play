@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FastForward, Heart, Lock, Play, Shield, Sparkles, Star, Trash2, ArrowUpCircle, Video } from 'lucide-react';
-import ZombieSurvivalGame from '../zombie-survival/ZombieSurvivalGame.jsx';
+import HorrorSurvivalGame from '../zombie-survival/horror/HorrorSurvivalGame.jsx';
 import { useRewards } from '../../context/RewardContext.jsx';
 import { audioManager } from '../../services/audioManager.js';
 import { adManager } from '../../services/adManager.js';
@@ -24,9 +24,9 @@ const TUTORIAL_STEPS = [
   'Survive all zombie waves to win Stars & Diamonds! Call Wave Early for bonus Build Points & Score.',
 ];
 
-// Render new 2D Zombie Survival platformer while preserving legacy Tiny Kingdom code intact below.
+// Render new Phase 2 Horror Zombie Survival (15-level campaign) while preserving legacy code intact.
 export default function TinyKingdomGame() {
-  return <ZombieSurvivalGame />;
+  return <HorrorSurvivalGame />;
 }
 
 export function LegacyTinyKingdomGame() {

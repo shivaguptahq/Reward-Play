@@ -32,6 +32,10 @@ import {
   preloadZombieAssets,
   retryPreloadZombieAssets,
 } from './sprites.js';
+import {
+  preloadHorrorAssets,
+  resetHorrorPreloadCache,
+} from './horror/horrorAssets.js';
 import './zombieSurvival.css';
 
 const ROTATE_MIN_DURATION_MS = 3000;
@@ -56,6 +60,7 @@ export default function ZombieSurvivalGame() {
     ok: false,
     failedCount: 0,
   });
+  const [loadProgress, setLoadProgress] = useState(0);
   const [midGamePortraitLock, setMidGamePortraitLock] = useState(false);
   const [countdownVal, setCountdownVal] = useState(3);
 
@@ -120,11 +125,29 @@ export default function ZombieSurvivalGame() {
 
   const runAssetPreload = useCallback((isRetry = false) => {
     const runner = isRetry ? retryPreloadZombieAssets : preloadZombieAssets;
-    runner().then((res) => {
+    if (isRetry) resetHorrorPreloadCache();
+    setLoadProgress(0);
+    let cc0Pct = 0;
+    let horrorPct = 0;
+    const syncPct = () => setLoadProgress(Math.round((cc0Pct + horrorPct) / 2));
+
+    const cc0Promise = runner().then((res) => {
+      cc0Pct = 100;
+      syncPct();
+      return res;
+    });
+    const horrorPromise = preloadHorrorAssets((pct) => {
+      horrorPct = pct;
+      syncPct();
+    });
+
+    Promise.all([cc0Promise, horrorPromise]).then(([res, hRes]) => {
+      const failedCount = (res?.failedAssets?.length || 0) + (hRes?.failedKeys?.length || 0);
+      setLoadProgress(100);
       setAssetStatus({
         done: true,
-        ok: Boolean(res?.ok),
-        failedCount: res?.failedAssets?.length || 0,
+        ok: Boolean(res?.ok) && Boolean(hRes?.ok),
+        failedCount,
       });
     });
   }, []);
@@ -747,10 +770,16 @@ export default function ZombieSurvivalGame() {
         </div>
       )}
 
-      {/* CIRCULAR SPINNER TRANSITION BEFORE GAMEPLAY */}
+      {/* LOADING BAR & SPINNER TRANSITION BEFORE GAMEPLAY */}
       {phase === 'spinner' && (
-        <div className="zs-spinner-screen zs-fade-in" role="status" aria-label="Starting game">
+        <div className="zs-spinner-screen zs-fade-in" role="status" aria-label={`Loading game ${loadProgress}%`}>
           <div className="zs-spinner-ring" />
+          <div className="zs-load-wrap">
+            <div className="zs-load-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={loadProgress}>
+              <div className="zs-load-fill" style={{ width: `${loadProgress}%` }} />
+            </div>
+            <div className="zs-load-text">Loading assets... {loadProgress}%</div>
+          </div>
         </div>
       )}
 

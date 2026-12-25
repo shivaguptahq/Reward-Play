@@ -2,6 +2,8 @@
 
 import { LOGICAL_HEIGHT, PHYSICS } from './constants.js';
 import { getImage } from './sprites.js';
+import { drawHorrorHero, drawLayeredHorrorZombie } from './horror/horrorAnimations.js';
+import { getHorrorImage } from './horror/horrorAssets.js';
 
 const STAR_FIELD = Array.from({ length: 34 }, (_, i) => ({
   rx: ((i * 197 + 31) % 1000) / 1000,
@@ -278,8 +280,56 @@ function pickHeroSpriteKey(sim, tSec) {
   return 'hero/idle.png';
 }
 
+function mapKindToHorrorTier(kind) {
+  if (kind === 'brute' || kind === 'armoured' || kind === 'giant') return 'lvl3';
+  if (kind === 'runner' || kind === 'tall' || kind === 'leaper' || kind === 'spitter' || kind === 'stalker') {
+    return 'lvl2';
+  }
+  return 'lvl1';
+}
+
 function drawHero(ctx, sim, tSec) {
   const p = sim.player;
+  const useHorrorHero = Boolean(getHorrorImage('hero/hero_idle_0.png'));
+  if (useHorrorHero) {
+    let animState = p.animState || 'idle';
+    if (animState === 'run') {
+      animState = sim.speedBoostLeftSec > 0 || Math.abs(p.vx) > 125 ? 'run' : 'walk';
+    } else if (animState === 'crouch' || animState === 'push') {
+      animState = 'walk';
+    } else if (animState === 'victory' || animState === 'caught') {
+      animState = 'idle';
+    }
+    const drawH = p.crouching ? 48 : 64;
+    drawHorrorHero(
+      ctx,
+      {
+        x: p.x,
+        y: p.y,
+        facing: p.facing || 1,
+        animState,
+        animTime: p.animTime || tSec,
+        renderH: drawH,
+        invulnLeftSec: sim.invulnLeftSec,
+        hurtFlashSec: sim.hitFlashLeftSec,
+      },
+      tSec
+    );
+    if (sim.hasShield) {
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 5);
+      ctx.save();
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.55 + pulse * 0.25})`;
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - drawH * 0.46, 18, drawH * 0.54, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    return;
+  }
+
   const img = getImage(pickHeroSpriteKey(sim, tSec));
   if (!img) return;
 
@@ -436,6 +486,30 @@ function drawLevelMechanics(ctx, level, camX, viewWidth, _tSec) {
 }
 
 function drawZombie(ctx, z, tSec) {
+  const tier = mapKindToHorrorTier(z.kind);
+  if (getHorrorImage(`zombies/zombie_${tier}.png`)) {
+    let horrorState = 'walk';
+    if (z.state === 'rise') horrorState = 'rise';
+    else if (z.actionPhase === 'windup') horrorState = 'windup';
+    else if (z.state === 'grab') horrorState = 'attack';
+    drawLayeredHorrorZombie(
+      ctx,
+      {
+        type: tier,
+        x: z.x,
+        y: z.y,
+        facing: z.facing || 1,
+        renderH: Math.max(58, z.renderH || z.h || 64),
+        animOffset: z.animOffset || 0,
+        state: horrorState,
+        riseOffset: z.riseOffset || 0,
+        showEyeGlow: true,
+      },
+      tSec
+    );
+    return;
+  }
+
   const animT = tSec + (z.animOffset || 0);
   let frameName = 'walk0.png';
   if (z.state === 'climb') {
