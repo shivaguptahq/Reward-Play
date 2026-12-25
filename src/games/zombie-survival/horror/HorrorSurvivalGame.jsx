@@ -186,14 +186,14 @@ export default function HorrorSurvivalGame() {
       enterLandscapeFullscreen();
       setPhase('loading');
     } else if (phase === 'loading' && assetsReady && loadErr === 0) {
-      const target = Math.min(3, Math.max(1, save.unlockedLevel || 1));
-      setLevelNum(target);
+      // ALWAYS open the new Level 1 (L1 v3), regardless of saved unlockedLevel (diamonds/stars/settings untouched!)
+      setLevelNum(1);
       setStoryChars(0);
       const id = setTimeout(() => setPhase('story'), 260);
       return () => clearTimeout(id);
     }
     return undefined;
-  }, [phase, isLandscape, assetsReady, loadErr, save.unlockedLevel]);
+  }, [phase, isLandscape, assetsReady, loadErr]);
 
   useEffect(() => {
     if (phase !== 'story') return undefined;
@@ -203,7 +203,9 @@ export default function HorrorSurvivalGame() {
     return () => clearTimeout(id);
   }, [phase, storyChars, activeMeta.name, activeMeta.story]);
 
-  const startLevel = useCallback((num, overrideBombs) => {
+  const startLevel = useCallback((_num, overrideBombs) => {
+    // Only L1 v3 is active; Levels 2-15 remain locked until rebuilt in L1 v3 style.
+    const num = 1;
     const curSave = loadZombieSave();
     const startBombs = Number.isFinite(overrideBombs)
       ? overrideBombs
@@ -224,10 +226,10 @@ export default function HorrorSurvivalGame() {
     horrorAudio.startMusic();
   }, []);
 
-  const openStory = useCallback((num) => {
+  const openStory = useCallback((_num) => {
     horrorAudio.unlock();
     horrorAudio.playClick();
-    setLevelNum(num);
+    setLevelNum(1);
     setStoryChars(0);
     setPhase('story');
   }, []);
@@ -530,10 +532,10 @@ export default function HorrorSurvivalGame() {
           onClick={() => { horrorAudio.unlock(); horrorAudio.playClick(); startLevel(levelNum); }}
         >
           <div className="hg-story-card">
-            <div className="hg-story-badge">LEVEL {activeMeta.level}</div>
+            <div className="hg-story-badge">LEVEL {activeMeta.level} · L1 v3</div>
             <h2 className="hg-story-title">{activeMeta.name}</h2>
             <p className="hg-story-text">{fullStory.slice(0, storyChars)}</p>
-            <div className="hg-story-hint">Tap anywhere to start</div>
+            <div className="hg-story-hint">Tap anywhere to start L1 v3</div>
           </div>
         </div>
       )}
@@ -755,8 +757,7 @@ export default function HorrorSurvivalGame() {
                   <div>Bombs: <b>+{outcome.bombReward}</b></div>
                   <div>Diamonds: <b>+{outcome.diamondReward} 💎</b></div>
                 </div>
-                {levelNum < 3 && <button type="button" className="hg-btn hg-btn--primary" onClick={() => openStory(levelNum + 1)}>Next Level</button>}
-                <button type="button" className="hg-btn hg-btn--ghost" onClick={() => startLevel(levelNum)}>Quick Retry</button>
+                <button type="button" className="hg-btn hg-btn--ghost" onClick={() => startLevel(1)}>Quick Retry (L1 v3)</button>
                 <button type="button" className="hg-btn hg-btn--ghost" onClick={() => setPhase('levels')}>Levels</button>
               </div>
             </div>

@@ -14,9 +14,9 @@ export const V2_HIGH_LEDGE_H = 230; // Strictly > 197.5px double-jump peak (impo
 export const V2_CHASE_RUNNER_SPEED = 150; // Strictly < 185px/s hero speed!
 
 export const V2_LEVEL_LIST = [
-  { level: 1, name: 'The First Night', bgKey: 'BG1', diamonds: 1, story: 'Sprint to the clinic!', targetSec: 55, built: true },
-  { level: 2, name: 'Empty Streets', bgKey: 'BG1', diamonds: 2, story: 'A radio voice asks you to restore the signal.', targetSec: 200, built: true },
-  { level: 3, name: 'They Run Now', bgKey: 'BG2', diamonds: 1, story: 'Something fast is hunting you through the old school.', targetSec: 205, built: true },
+  { level: 1, name: 'The First Night', bgKey: 'BG1', diamonds: 1, story: 'Run for the red EXIT gate!', targetSec: 55, built: true },
+  { level: 2, name: 'Empty Streets', bgKey: 'BG1', diamonds: 2, story: 'Rebuilding in L1 v3 style.', targetSec: 55, built: false },
+  { level: 3, name: 'They Run Now', bgKey: 'BG2', diamonds: 1, story: 'Rebuilding in L1 v3 style.', targetSec: 55, built: false },
   { level: 4, name: 'The Generator', bgKey: 'BG1', diamonds: 3, story: 'Factory yard, lifts, carry 2 fuses.', targetSec: 200, built: false },
   { level: 5, name: 'Poisoned Ground', bgKey: 'BG2', diamonds: 2, story: 'Toxic farm, floating barrels, valves.', targetSec: 200, built: false },
   { level: 6, name: 'The Big One', bgKey: 'BG3', diamonds: 2, story: 'Warehouse; avoid Brutes using upper beams.', targetSec: 205, built: false },
