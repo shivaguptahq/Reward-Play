@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTelegramBackButton } from '../../../hooks/useTelegramBackButton.js';
-import { startGameSession } from '../../../services/gamePlatformClient.js';
+import { startGameSession, submitGameSession } from '../../../services/gamePlatformClient.js';
 import { useRewards } from '../../../context/RewardContext.jsx';
 import { apiRequest } from '../../../services/api.js';
 import {
@@ -91,6 +91,7 @@ export default function HorrorSurvivalGame() {
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const [jumpActive, setJumpActive] = useState(false);
   const [diamondPop, setDiamondPop] = useState(false);
+  const [claimNotice, setClaimNotice] = useState('');
 
   const rootRef = useRef(null);
   const canvasRef = useRef(null);
@@ -99,6 +100,7 @@ export default function HorrorSurvivalGame() {
   const rafRef = useRef(0);
   const lastMsRef = useRef(0);
   const hudSyncRef = useRef(0);
+  const claimNoticeTimerRef = useRef(0);
   const joyPidRef = useRef(null);
   const joyCenterRef = useRef({ x: 0, y: 0 });
   const sessionIdRef = useRef('');
@@ -318,7 +320,19 @@ export default function HorrorSurvivalGame() {
                       syncServerBalance(res.balance, { balanceUnits: res.balanceUnits, refreshHistory: true });
                     }
                   })
-                  .catch(() => {
+                  .catch((err) => {
+                    const code = err?.code || '';
+                    if (code === 'DAILY_CAP_REACHED') {
+                      setClaimNotice(
+                        err?.message || 'Daily Zombie Survival limit (12 diamonds) reached. Come back tomorrow!'
+                      );
+                      if (claimNoticeTimerRef.current) clearTimeout(claimNoticeTimerRef.current);
+                      claimNoticeTimerRef.current = setTimeout(() => setClaimNotice(''), 4500);
+                      return;
+                    }
+                    if (err?.status >= 400 && err?.status < 500 && err?.status !== 429) {
+                      return;
+                    }
                     if (retriesLeft > 0) {
                       pendingClaimsRef.current.push(payload);
                       setTimeout(() => attemptClaim(retriesLeft - 1), 2500);
@@ -328,6 +342,19 @@ export default function HorrorSurvivalGame() {
               attemptClaim();
             }
             else if (ev.type === 'victory') {
+              if (sessionIdRef.current) {
+                submitGameSession({
+                  sessionId: sessionIdRef.current,
+                  gameId: 'tiny_kingdom',
+                  level: sim.levelNum,
+                  mode: 'horror_v2',
+                  result: 'win',
+                  townHealthPct: Math.max(1, Math.min(100, Math.round((sim.hero.hp / sim.hero.maxHp) * 100))),
+                  ordinaryKills: sim.kills || 0,
+                  isBoss: sim.levelNum === 15,
+                  durationMs: Math.round((sim.elapsedSec || 0) * 1000),
+                }).catch(() => {});
+              }
               const noDeath = sim.deaths === 0;
               const secretFound = Boolean(sim.secretFound);
               const stars = 1 + (noDeath ? 1 : 0) + (secretFound ? 1 : 0);
@@ -605,9 +632,14 @@ export default function HorrorSurvivalGame() {
             </div>
           </div>
 
-          {phase === 'playing' && hud.banner && <div className="hg-wave-banner">{hud.banner}</div>}
-          {phase === 'playing' && hud.scare && <div className="hg-tut-pill">{hud.scare}</div>}
-          {phase === 'playing' && !hud.scare && hud.hint && <div className="hg-tut-pill">Hint: {hud.hint}</div>}
+          {phase === 'playing' && claimNotice && (
+            <div className="hg-tut-pill" role="alert" style={{ borderColor: '#ef4444', color: '#fecaca' }}>
+              {claimNotice}
+            </div>
+          )}
+          {phase === 'playing' && !claimNotice && hud.banner && <div className="hg-wave-banner">{hud.banner}</div>}
+          {phase === 'playing' && !claimNotice && hud.scare && <div className="hg-tut-pill">{hud.scare}</div>}
+          {phase === 'playing' && !claimNotice && !hud.scare && hud.hint && <div className="hg-tut-pill">Hint: {hud.hint}</div>}
 
           {/* Controls: Joystick left | Hold-to-aim BOMB above JUMP right | NO attack button */}
           {phase === 'playing' && !hud.codeLockOpen && (

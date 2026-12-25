@@ -326,7 +326,7 @@ export function evaluateGameSubmission({ gameId, config, sessionRow, progress, b
     const alreadyCleared = (progress?.clearedLevels || []).includes(level);
 
     let rewardDiamonds = 0;
-    if (won) {
+    if (won && mode !== 'horror_v2') {
       if (!alreadyCleared) {
         rewardDiamonds = isBoss
           ? Number(cfg.bossFirstClearDiamonds ?? 1.0)
